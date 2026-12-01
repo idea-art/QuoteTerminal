@@ -1020,7 +1020,7 @@ struct ContentView: View {
                 helpRow("N", "切换市场新闻工作区")
                 helpRow("M", "按高亮自选股市场打开热力图")
                 helpRow("S", "打开当前个股基本面窗口")
-                helpRow("F10", "打开当前高亮自选股的基本面（无高亮不响应）")
+                helpRow("Space", "打开当前高亮自选股的基本面（CLI 命令行与输入框内仍为普通空格）")
                 helpRow("Z / X / 0", "图表放大 / 缩小 / 复位")
                 helpRow("[ / ]", "激活自选股 / K 线区域")
                 helpRow("=", "呼出添加自选股窗口")

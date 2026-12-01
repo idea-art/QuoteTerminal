@@ -2,6 +2,12 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v3.36 — 2026-12-01
+
+- Replaced the `F10` shortcut for the watchlist context-menu **Fundamentals** action with `Space`, resolving a key conflict.
+- In the CLI workspace, `Space` is always passed through as an ordinary character and never opens the fundamentals window. Other text inputs (for example the add-symbol search field) also keep normal space input; when no row is highlighted, `Space` is passed through as well.
+- The context-menu item now displays `(Space)`, and the in-app help sheet documents the CLI exception.
+
 ## v3.35 — 2026-12-01
 
 - Added `F10` as a shortcut for the watchlist context-menu **Fundamentals** action. It uses only the currently highlighted row (keyboard focus or hover overlay) and does nothing when no row is highlighted; unlike `S`, it does not fall back to the chart selection.

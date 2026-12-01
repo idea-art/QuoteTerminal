@@ -56,7 +56,7 @@ final class SidebarKeyNav: NSObject, ObservableObject {
     var onAddWatch: () -> Void = {}
     /// S 键：呼出当前个股的基本面窗口（v3.02，键码 1）。
     var onOpenFundamentals: () -> Void = {}
-    /// F10：等价于右键「基本面」，仅对当前高亮自选股生效；无高亮行静默忽略（v3.35）。
+    /// 空格键：等价于右键「基本面」，仅对当前高亮自选股生效；无高亮行静默忽略（v3.35 F10，v3.36 改空格）。
     var onOpenFundamentalsForHighlighted: () -> Void = {}
     /// Esc 键：在 CLI 工作区时关闭 CLI 回到 K 线（v2.84）。
     var onCloseCLI: () -> Void = {}
@@ -121,8 +121,8 @@ final class SidebarKeyNav: NSObject, ObservableObject {
         static let equal: UInt16 = 24
         /// 字母 S（v3.02：当前个股基本面窗口）。
         static let s: UInt16 = 1
-        /// F10（v3.35：右键「基本面」快捷键）。
-        static let f10: UInt16 = 109
+        /// Space（v3.36：右键「基本面」快捷键；v3.35 曾用 F10=109，因冲突改键）。
+        static let space: UInt16 = 49
         /// Esc（v2.84：CLI 界面按 Esc 回 K 线）。
         static let escape: UInt16 = 53
         /// Tab（v3.32：CLI 输入行代码补全；键码 48 曾用于呼出 CLI，后被系统焦点导航吞噬，
@@ -254,12 +254,18 @@ final class SidebarKeyNav: NSObject, ObservableObject {
             return event
         }
 
-        // v3.35：F10 等价右键菜单「基本面」，只作用于当前高亮自选股。
-        // 放在菜单状态机之前：菜单打开时先收起，避免窗口弹出后浮层残留。
-        // 无高亮行时回调内部静默忽略；F10 仍被吞掉，不触发系统帮助等默认语义。
-        if code == KeyCode.f10, mods.isEmpty {
+        // v3.36：空格键等价右键菜单「基本面」，只作用于当前高亮自选股。
+        // CLI 工作区：空格永远是命令行的普通字符，一律原样放行（不依赖输入框焦点）。
+        // 其它 NSText（添加自选股搜索框等）持有焦点时同样放行，不吞掉用户输入的空格。
+        // 菜单打开时先收起，避免窗口弹出后浮层残留；无高亮行时放行，保留滚动等默认行为。
+        if code == KeyCode.space, mods.isEmpty {
+            if isCLIActive() { return event }
+            if let first = NSApp.keyWindow?.firstResponder, first is NSText {
+                return event
+            }
             if menuOpen { closeMenu() }
-            diagnosticLog("F10 -> onOpenFundamentalsForHighlighted")
+            guard focusedCode != nil || hoveredCodeProvider() != nil else { return event }
+            diagnosticLog("Space -> onOpenFundamentalsForHighlighted")
             onOpenFundamentalsForHighlighted()
             return nil
         }

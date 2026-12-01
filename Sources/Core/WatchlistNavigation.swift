@@ -109,8 +109,8 @@ public enum WatchlistNav {
             out.append(WatchMenuCommand(action: .openStockAnalysis, title: "stockanalysis.com", icon: "globe"))
         }
         if FundamentalsData.isAvailable(for: code) {
-            // v3.35：菜单项标注 F10，与全局快捷键语义一致（仅当前高亮行生效）。
-            out.append(WatchMenuCommand(action: .openFundamentals, title: "基本面 · ROE/ROCE (F10)", icon: "book.closed"))
+            // v3.36：菜单项标注 Space，与全局快捷键语义一致（仅当前高亮行生效）。
+            out.append(WatchMenuCommand(action: .openFundamentals, title: "基本面 · ROE/ROCE (Space)", icon: "book.closed"))
         }
         if TradingViewLink.url(forCode: code) != nil {
             out.append(WatchMenuCommand(action: .openTradingView, title: "TradingView 品种页", icon: "chart.xyaxis.line"))

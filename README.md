@@ -101,7 +101,7 @@ Press `T` (or click the CLI toolbar item) to switch to the command workspace. Co
 | `N` | Toggle market news |
 | `M` | Toggle the market heatmap |
 | `S` | Open fundamentals for the current symbol (falls back to the chart selection) |
-| `F10` | Open fundamentals for the highlighted watchlist row; does nothing without a highlight |
+| `Space` | Open fundamentals for the highlighted watchlist row; does nothing without a highlight. In the CLI workspace it is always a normal space character |
 | `[` / `]` | Focus the watchlist / chart region |
 | `=` | Open the add-symbol sheet |
 | `↑` / `↓` | Move through watchlist, news, or command history |
