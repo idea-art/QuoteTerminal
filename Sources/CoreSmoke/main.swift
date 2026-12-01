@@ -634,6 +634,10 @@ let bulkCmds = WatchlistNav.menuCommands(for: "cmbtc").map { $0.action }
 let bulkMenuOK = bulkCmds == [.openMSN, .openTradingView, .copyCode, .removeWatch]
 let cmdOK = stockMenuOK && bulkMenuOK
 print("[\(cmdOK ? "PASS" : "FAIL")] 键盘菜单命令表 — 股票6项/大宗4项，与右键同源")
+// v3.35：基本面菜单项标注 F10 快捷键。
+let f10HintOK = WatchlistNav.menuCommands(for: "hk00700")
+    .first(where: { $0.action == .openFundamentals })?.title.contains("F10") == true
+print("[\(f10HintOK ? "PASS" : "FAIL")] 基本面菜单标注 F10 快捷键")
 
 // v2.88：滚动窗口决策 — 焦点触底下移5行 / 触顶上移5行 / 远距离跳跃重定位 / 中部不滚。
 // 20 行列表，可见 6 行，步长 5。

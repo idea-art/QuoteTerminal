@@ -56,6 +56,8 @@ final class SidebarKeyNav: NSObject, ObservableObject {
     var onAddWatch: () -> Void = {}
     /// S 键：呼出当前个股的基本面窗口（v3.02，键码 1）。
     var onOpenFundamentals: () -> Void = {}
+    /// F10：等价于右键「基本面」，仅对当前高亮自选股生效；无高亮行静默忽略（v3.35）。
+    var onOpenFundamentalsForHighlighted: () -> Void = {}
     /// Esc 键：在 CLI 工作区时关闭 CLI 回到 K 线（v2.84）。
     var onCloseCLI: () -> Void = {}
     /// 当前是否在 CLI 工作区（由 ContentView 注入，避免 SidebarKeyNav 依赖 UI 状态）。
@@ -119,6 +121,8 @@ final class SidebarKeyNav: NSObject, ObservableObject {
         static let equal: UInt16 = 24
         /// 字母 S（v3.02：当前个股基本面窗口）。
         static let s: UInt16 = 1
+        /// F10（v3.35：右键「基本面」快捷键）。
+        static let f10: UInt16 = 109
         /// Esc（v2.84：CLI 界面按 Esc 回 K 线）。
         static let escape: UInt16 = 53
         /// Tab（v3.32：CLI 输入行代码补全；键码 48 曾用于呼出 CLI，后被系统焦点导航吞噬，
@@ -248,6 +252,16 @@ final class SidebarKeyNav: NSObject, ObservableObject {
                 return nil
             }
             return event
+        }
+
+        // v3.35：F10 等价右键菜单「基本面」，只作用于当前高亮自选股。
+        // 放在菜单状态机之前：菜单打开时先收起，避免窗口弹出后浮层残留。
+        // 无高亮行时回调内部静默忽略；F10 仍被吞掉，不触发系统帮助等默认语义。
+        if code == KeyCode.f10, mods.isEmpty {
+            if menuOpen { closeMenu() }
+            diagnosticLog("F10 -> onOpenFundamentalsForHighlighted")
+            onOpenFundamentalsForHighlighted()
+            return nil
         }
 
         // v2.89：菜单打开时，方向键/回车/左键/Esc 全部由本状态机接管。

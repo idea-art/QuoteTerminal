@@ -2,6 +2,12 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v3.35 — 2026-12-01
+
+- Added `F10` as a shortcut for the watchlist context-menu **Fundamentals** action. It uses only the currently highlighted row (keyboard focus or hover overlay) and does nothing when no row is highlighted; unlike `S`, it does not fall back to the chart selection.
+- The context-menu item now displays `(F10)`, and the in-app help sheet lists the shortcut.
+- `CoreSmoke` checks that the Fundamentals menu item advertises the shortcut.
+
 ## v3.34 — 2026-11-30
 
 - Fixed toolbar icons disappearing after switching between chart, CLI, and news workspaces. The title bar fill is now pinned below toolbar views with `layer.zPosition` and reasserted after AppKit reorders subviews.

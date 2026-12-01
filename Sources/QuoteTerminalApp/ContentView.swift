@@ -894,6 +894,16 @@ struct ContentView: View {
         FundamentalsWindowManager.shared.open(code: code, name: name)
     }
 
+    /// v3.35：F10 键——严格按「当前高亮行」执行右键「基本面」动作。
+    /// 高亮 = 键盘焦点行或鼠标悬停大字行；不回退到 selected，避免无高亮时误开窗口。
+    private func openFundamentalsForHighlightedWatch() {
+        guard let code = keyNav.focusedCode ?? hoveredWatchCode else { return }
+        guard FundamentalsData.isAvailable(for: code) else { return }
+        guard let item = store.watchlist.first(where: { $0.code == code }) else { return }
+        let name = item.name.isEmpty ? code.uppercased() : item.name
+        FundamentalsWindowManager.shared.open(code: code, name: name)
+    }
+
     /// v3.00：`[` 激活侧栏：锁定键盘导航并锚定当前高亮行（不改动图表选中）。
     private func activateSidebarKeyboard() {
         let codes = WatchlistNav.flattenedCodes(from: store.watchlist)
@@ -972,6 +982,8 @@ struct ContentView: View {
         }
         // v3.02：S 键呼出当前个股基本面窗口（与右键菜单同一可用性规则）。
         keyNav.onOpenFundamentals = { self.openFundamentalsForFocusedWatch() }
+        // v3.35：F10 严格按当前高亮行打开基本面（无高亮不打开）。
+        keyNav.onOpenFundamentalsForHighlighted = { self.openFundamentalsForHighlightedWatch() }
         // sheet/alert 弹出时 Esc 交给系统关闭浮层，不误退 CLI。
         keyNav.isCLIActive = {
             self.workspaceTab == .cli && !self.showAddSheet && !self.showHelpSheet && self.webError == nil
@@ -1008,6 +1020,7 @@ struct ContentView: View {
                 helpRow("N", "切换市场新闻工作区")
                 helpRow("M", "按高亮自选股市场打开热力图")
                 helpRow("S", "打开当前个股基本面窗口")
+                helpRow("F10", "打开当前高亮自选股的基本面（无高亮不响应）")
                 helpRow("Z / X / 0", "图表放大 / 缩小 / 复位")
                 helpRow("[ / ]", "激活自选股 / K 线区域")
                 helpRow("=", "呼出添加自选股窗口")
