@@ -35,12 +35,6 @@ private func qtTitlebarFillSort(_ a: NSView, _ b: NSView, _: UnsafeMutableRawPoi
     return .orderedSame
 }
 
-/// 自绘标题标签：原生 NSToolbarTitleView 在自定义灰底下不绘制文字，这里按其原坐标补一个。
-/// hitTest 返回 nil，不阻挡标题栏拖动。
-private final class TitleLabelField: NSTextField {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
 /// 从 SwiftUI 视图树拿到宿主 NSWindow 并应用标题栏配置。
 /// 用异步回调是因为 SwiftUI 在 updateNSView 时视图可能尚未入窗，
 /// 同时 SwiftUI 还会在稍后重新显示标题栏材质，需要延后再压一次。
@@ -61,9 +55,11 @@ struct WindowAppearanceBridge: NSViewRepresentable {
         DispatchQueue.main.async {
             guard let window = nsView.window else { return }
             // v3.29：v3.26 起的 transparent titlebar 会让 AppKit 连标题文字一起隐藏；
-            // 改回非透明标题栏，灰底仍由下方 fill 保证，文字由自绘标签补回。
+            // 改回非透明标题栏，灰底仍由下方 fill 保证。
             window.titlebarAppearsTransparent = false
-            // 保持原生标题可见，工具栏图标才不会挤进标题区；文字由自绘标签补回。
+            // 保持原生标题可见：工具栏图标才不会挤进标题区，标题文字也由原生 NSToolbarTitleView 绘制。
+            // v3.37：不再额外安装自绘 TitleLabelField——v3.34 把 fill 用 zPosition=-1 置底后，
+            // 原生标题重新露出，与自绘标签（x=260）几乎同位置，造成「QuoteTerminal · 自选股」叠字。
             window.titleVisibility = .visible
             window.isMovableByWindowBackground = true
             window.backgroundColor = .qtUniformTitleBar
@@ -138,7 +134,7 @@ struct WindowAppearanceBridge: NSViewRepresentable {
         // "QuoteTerminal · 自选股" 盖住。用 sortSubviews 强制 fill 始终排在最后面（最底层），
         // 标题、搜索、工具按钮都在它上层，灰底仍然完整。
         toolbarView.sortSubviews(qtTitlebarFillSort, context: nil)
-        Self.installTitleLabel(in: toolbarView, title: window.title)
+        // v3.37：自绘标题标签已移除，原生 NSToolbarTitleView 负责绘制窗口标题。
         if ProcessInfo.processInfo.environment["QT_TOOLBAR_DEBUG"] == "1" {
             Self.dumpToolbarTree(toolbarView, depth: 0)
         }
@@ -159,22 +155,4 @@ struct WindowAppearanceBridge: NSViewRepresentable {
         for sub in view.subviews { dumpToolbarTree(sub, depth: depth + 1) }
     }
 
-    /// 按原生 NSToolbarTitleView 的坐标（x=256pt、高 52pt 居中）补一个自绘标题。
-    private static func installTitleLabel(in toolbarView: NSView, title: String) {
-        let id = NSUserInterfaceItemIdentifier("QuoteTerminalTitleLabel")
-        toolbarView.subviews.first(where: { $0.identifier == id })?.removeFromSuperview()
-        let label = TitleLabelField(frame: NSRect(x: 260, y: 16, width: 300, height: 20))
-        label.identifier = id
-        label.stringValue = title
-        label.isBezeled = false
-        label.drawsBackground = false
-        label.isEditable = false
-        label.isSelectable = false
-        label.textColor = .labelColor
-        label.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        label.alignment = .left
-        label.lineBreakMode = .byTruncatingTail
-        label.autoresizingMask = [.minYMargin]
-        toolbarView.addSubview(label)
-    }
 }

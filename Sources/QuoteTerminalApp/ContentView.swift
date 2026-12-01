@@ -470,7 +470,10 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .help("删除自选 \(item.name)")
                 }
-                .listRowBackground(selected == item.code ? Color.accentColor.opacity(0.12) : Color.clear)
+                // v3.38：不再给 selected 行画强调色背景。默认启动 selected=腾讯，
+                // 与鼠标悬浮的大字覆盖层同时出现会形成「两个高亮自选股」的视觉冲突。
+                // selected 仍驱动 K 线与行名字重，但列表里不再额外标记选中行。
+                .listRowBackground(Color.clear)
                 // v2.57：双击整行打开 MSN。用 highPriorityGesture 而非 onTapGesture，
                 // 否则内部的「单击选中」Button 会先吞掉点击事件，双击永不触发。
                 .highPriorityGesture(

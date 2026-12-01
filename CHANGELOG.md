@@ -2,6 +2,15 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v3.38 — 2026-12-01
+
+- Removed the persistent accent background on the chart-selected watchlist row. On launch the selected symbol no longer appears highlighted; only mouse hover or keyboard focus produces a highlight, so a single row is highlighted at a time.
+- The selected symbol still drives the chart and keeps its emphasized row name.
+
+## v3.37 — 2026-12-01
+
+- Fixed doubled title text in the title bar. A redundant custom-drawn title label was layered on top of the native toolbar title; it has been removed, leaving the native `NSToolbarTitleView` as the single title source.
+
 ## v3.36 — 2026-12-01
 
 - Replaced the `F10` shortcut for the watchlist context-menu **Fundamentals** action with `Space`, resolving a key conflict.
