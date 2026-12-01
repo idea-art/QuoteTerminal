@@ -1,0 +1,39 @@
+# Changelog
+
+This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
+
+## v3.34 — 2026-11-30
+
+- Fixed toolbar icons disappearing after switching between chart, CLI, and news workspaces. The title bar fill is now pinned below toolbar views with `layer.zPosition` and reasserted after AppKit reorders subviews.
+- Confirmed icon visibility across repeated workspace switches with pixel-level checks.
+
+## v3.33 — 2026-11-30
+
+- Replaced semantic toolbar icon colors with explicit high-contrast colors for the custom dark title bar.
+- Added the CLI `Tab` completion shortcut to the in-app help sheet.
+
+## v3.32 — 2026-11-30
+
+- Hovering a watchlist row stages a CLI-valid symbol.
+- `Tab` in the CLI input completes the hovered symbol, replacing an existing symbol argument while preserving options such as `--limit`.
+
+## v3.31 — 2026-11-27
+
+- Added **Open Xueqiu in browser** to the watchlist context menu, with URL mapping for A-shares, Hong Kong, US symbols, ETFs, and indices.
+
+## v3.14–v3.30 — 2026-11-26/27
+
+- Matched symbol-news keyboard and pointer interaction to market news, including four-direction grid navigation and input-mode exclusion.
+- Fixed stale quote refreshes caused by Chinese display names entering the symbol channel.
+- Repaired daily K-line gaps with missing-bar detection and short-history merging.
+- Hardened the data layer with TTLs, cache-pollution guards, failure fingerprints, generation locks, and bounded refresher restarts.
+- Reworked the icon pack and refreshed Spotlight/Dock icon caches.
+- Rebuilt the watchlist header to macOS HIG with a yellow Add button, tooltip, and pixel-aligned layout.
+- Restored the title text, simplified the header to two lines, and adjusted news background materials.
+
+## v2.x — 2026-11-19 to 2026-11-25
+
+- Switched from an authenticated MCP feed to public Tencent quote endpoints; enabled unattended refresh.
+- Completed watchlist fuzzy search, K-line period aggregation, theme adaptation, and cross-source validation.
+- Added market news, rankings, heatmap, fundamentals windows, external sanitized WebView readers, and a broad keyboard shortcut map.
+- Added command history, log diagnostics, and local fundamentals caching.

@@ -1,0 +1,594 @@
+{
+  "schema": 2,
+  "note": "大宗/外汇/利率/指数标的目录。Swift(BulkCatalog) 与 Python(fetch_live.py) 共享的唯一真相源。code=App内部码(cm前缀)，symbol=行情源站符号，aliases=用户可搜的别名/截图代码，tv=TradingView K线候选符号(按序回退；仅用于历史K线，实时快照仍走各源)，tvScale=TradingView K线单位对齐到App显示单位的系数(缺省1)。schema2 起新增 tv 字段：v2.48 用 TradingView 公开 WebSocket 数据补全期货/外汇/贵金属/美元指数的日K。注意 scale 只作用于源站快照(JPYCNY×100、纽约铜×0.01)；TradingView K线默认按其原生报价使用，仅当 tvScale 显式给出时才换算。。v2.51：K线故障转移链 TradingView(主)→新浪财经/东方财富(备)，备用 symbol 映射在 bridge/backup_kline.py（新浪外盘期货/外汇、东财指数/美元指数/部分期货），均国内可直连免鉴权。 v2.54: 每标的加 news 字段（东财新闻搜索关键词）",
+  "instruments": [
+    {
+      "code": "cmoil",
+      "name": "布伦特原油",
+      "category": "能源",
+      "source": "tencent_hf",
+      "symbol": "hf_OIL",
+      "tv": [
+        "TVC:UKOIL",
+        "ICEUS:BRN1!"
+      ],
+      "aliases": [
+        "BRNOW",
+        "BRENT",
+        "布伦特",
+        "布伦特原油",
+        "北海原油"
+      ],
+      "news": "布伦特原油"
+    },
+    {
+      "code": "cmwti",
+      "name": "美原油主连",
+      "category": "能源",
+      "source": "tencent_hf",
+      "symbol": "hf_CL",
+      "tv": [
+        "NYMEX:CL1!",
+        "TVC:USOIL"
+      ],
+      "aliases": [
+        "@CL0W",
+        "CL",
+        "WTI",
+        "美原油",
+        "美原油连续",
+        "纽约原油"
+      ],
+      "news": "WTI原油"
+    },
+    {
+      "code": "cmng",
+      "name": "美国天然气",
+      "category": "能源",
+      "source": "tencent_hf",
+      "symbol": "hf_NG",
+      "tv": [
+        "NYMEX:NG1!"
+      ],
+      "aliases": [
+        "@NG0Y",
+        "NG",
+        "NATGAS",
+        "天然气",
+        "天然气连续",
+        "美国天然气"
+      ],
+      "news": "天然气价格"
+    },
+    {
+      "code": "cmcopper",
+      "name": "纽约铜连续",
+      "category": "有色金属",
+      "source": "tencent_hf",
+      "symbol": "hf_HG",
+      "scale": 0.01,
+      "tv": [
+        "COMEX:HG1!",
+        "COMEX_MINI:QC1!"
+      ],
+      "aliases": [
+        "@HG0Y",
+        "HG",
+        "COMEX铜",
+        "纽约铜",
+        "纽约铜连续",
+        "美铜"
+      ],
+      "news": "纽约铜"
+    },
+    {
+      "code": "cmlmecopper",
+      "name": "伦铜",
+      "category": "有色金属",
+      "source": "tencent_hf",
+      "symbol": "hf_CAD",
+      "tv": [
+        "LME:CA1!"
+      ],
+      "aliases": [
+        "CAD",
+        "伦铜",
+        "LME铜",
+        "伦敦铜"
+      ],
+      "news": "伦铜"
+    },
+    {
+      "code": "cmlmenickel",
+      "name": "伦镍",
+      "category": "有色金属",
+      "source": "tencent_hf",
+      "symbol": "hf_NID",
+      "tv": [
+        "LME:NI1!"
+      ],
+      "aliases": [
+        "NID",
+        "伦镍",
+        "LME镍"
+      ],
+      "news": "伦镍"
+    },
+    {
+      "code": "cmlmezinc",
+      "name": "伦锌",
+      "category": "有色金属",
+      "source": "tencent_hf",
+      "symbol": "hf_ZSD",
+      "tv": [
+        "LME:ZS1!"
+      ],
+      "aliases": [
+        "ZSD",
+        "伦锌",
+        "LME锌"
+      ],
+      "news": "伦锌"
+    },
+    {
+      "code": "cmgold",
+      "name": "伦敦金",
+      "category": "贵金属",
+      "source": "tencent_hf",
+      "symbol": "hf_XAU",
+      "tv": [
+        "OANDA:XAUUSD",
+        "TVC:GOLD"
+      ],
+      "aliases": [
+        "XAUUSD",
+        "XAU",
+        "伦敦金",
+        "现货黄金",
+        "黄金现货"
+      ],
+      "news": "现货黄金"
+    },
+    {
+      "code": "cmsilver",
+      "name": "伦敦银",
+      "category": "贵金属",
+      "source": "tencent_hf",
+      "symbol": "hf_XAG",
+      "tv": [
+        "OANDA:XAGUSD",
+        "TVC:SILVER"
+      ],
+      "aliases": [
+        "XAGUSD",
+        "XAG",
+        "伦敦银",
+        "现货白银",
+        "白银现货"
+      ],
+      "news": "现货白银"
+    },
+    {
+      "code": "cmnygold",
+      "name": "纽约黄金",
+      "category": "贵金属",
+      "source": "tencent_hf",
+      "symbol": "hf_GC",
+      "tv": [
+        "COMEX:GC1!"
+      ],
+      "aliases": [
+        "GC",
+        "纽约黄金",
+        "COMEX黄金",
+        "黄金期货"
+      ],
+      "news": "COMEX黄金"
+    },
+    {
+      "code": "cmnysilver",
+      "name": "纽约白银",
+      "category": "贵金属",
+      "source": "tencent_hf",
+      "symbol": "hf_SI",
+      "tv": [
+        "COMEX:SI1!"
+      ],
+      "aliases": [
+        "SI",
+        "纽约白银",
+        "COMEX白银",
+        "白银期货"
+      ],
+      "news": "COMEX白银"
+    },
+    {
+      "code": "cmau9999",
+      "name": "黄金9999",
+      "category": "贵金属",
+      "source": "sina_gds",
+      "symbol": "gds_AU9999",
+      "tv": [
+        "SGE:AU9999"
+      ],
+      "aliases": [
+        "AU9999",
+        "黄金9999",
+        "沪金99",
+        "上金所黄金"
+      ],
+      "news": "黄金9999"
+    },
+    {
+      "code": "cmautd",
+      "name": "黄金延期",
+      "category": "贵金属",
+      "source": "sina_gds",
+      "symbol": "gds_AUTD",
+      "tv": [
+        "SGE:AUTD"
+      ],
+      "aliases": [
+        "AUTD",
+        "黄金TD",
+        "黄金延期",
+        "Au(T+D)"
+      ],
+      "news": "黄金TD"
+    },
+    {
+      "code": "cmslv",
+      "name": "白银ETF-iShares",
+      "category": "贵金属ETF",
+      "source": "tencent_std",
+      "symbol": "usSLV",
+      "tv": [
+        "AMEX:SLV"
+      ],
+      "aliases": [
+        "SLV",
+        "白银ETF",
+        "LBMA白银现货",
+        "iShares白银"
+      ],
+      "news": "白银ETF"
+    },
+    {
+      "code": "cma50",
+      "name": "富时A50期货",
+      "category": "股指期货",
+      "source": "sina_hf",
+      "symbol": "hf_CHA50CFD",
+      "tv": [
+        "TVC:CHINA50",
+        "SGX:CN1!"
+      ],
+      "aliases": [
+        "CNOY",
+        "CN0Y",
+        "A50",
+        "富时A50",
+        "富时中国A50",
+        "新华富时A50"
+      ],
+      "news": "富时A50期指"
+    },
+    {
+      "code": "cmdxy",
+      "name": "美元指数",
+      "category": "外汇",
+      "source": "eastmoney",
+      "symbol": "100.UDI",
+      "tv": [
+        "TVC:DXY",
+        "ICEUS:DXY"
+      ],
+      "aliases": [
+        "USDIND",
+        "DXY",
+        "UDI",
+        "美元指数",
+        "ICE美元指数"
+      ],
+      "news": "美元指数"
+    },
+    {
+      "code": "cmusdcny",
+      "name": "美元/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_susdcny",
+      "tv": [
+        "FX_IDC:USDCNY"
+      ],
+      "aliases": [
+        "USDCNY",
+        "美元人民币",
+        "在岸人民币"
+      ],
+      "news": "人民币汇率"
+    },
+    {
+      "code": "cmusdcnh",
+      "name": "美元/离岸人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_susdcnh",
+      "tv": [
+        "FX_IDC:USDCNH"
+      ],
+      "aliases": [
+        "USDCNH",
+        "离岸人民币",
+        "美元离岸人民币"
+      ],
+      "news": "离岸人民币汇率"
+    },
+    {
+      "code": "cmusdjpy",
+      "name": "美元/日元",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_susdjpy",
+      "tv": [
+        "FX_IDC:USDJPY",
+        "OANDA:USDJPY"
+      ],
+      "aliases": [
+        "USDJPY",
+        "美元日元"
+      ],
+      "news": "日元汇率"
+    },
+    {
+      "code": "cmusdeur",
+      "name": "美元/欧元",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_susdeur",
+      "tv": [
+        "FX_IDC:USDEUR"
+      ],
+      "aliases": [
+        "USDEUR",
+        "美元欧元"
+      ],
+      "news": "欧元汇率"
+    },
+    {
+      "code": "cmgbpusd",
+      "name": "英镑/美元",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_sgbpusd",
+      "tv": [
+        "FX_IDC:GBPUSD",
+        "OANDA:GBPUSD"
+      ],
+      "aliases": [
+        "GBPUSD",
+        "英镑美元"
+      ],
+      "news": "英镑汇率"
+    },
+    {
+      "code": "cmnzdcny",
+      "name": "纽元/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_snzdcny",
+      "tv": [
+        "FX_IDC:NZDCNY"
+      ],
+      "aliases": [
+        "NZDCNY",
+        "纽元人民币",
+        "纽元中间价"
+      ],
+      "news": "纽元"
+    },
+    {
+      "code": "cmjpycny",
+      "name": "日元/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_sjpycny",
+      "scale": 100,
+      "tv": [
+        "FX_IDC:JPYCNY"
+      ],
+      "tvScale": 100,
+      "aliases": [
+        "JPYCNY",
+        "日元人民币"
+      ],
+      "news": "日元"
+    },
+    {
+      "code": "cmhkcny",
+      "name": "港元/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_shkdcny",
+      "tv": [
+        "FX_IDC:HKDCNY"
+      ],
+      "aliases": [
+        "HKCNY",
+        "港元人民币"
+      ],
+      "news": "港元"
+    },
+    {
+      "code": "cmaudusd",
+      "name": "澳元/美元",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_saudusd",
+      "tv": [
+        "FX_IDC:AUDUSD",
+        "OANDA:AUDUSD"
+      ],
+      "aliases": [
+        "AUDUSD",
+        "澳元美元"
+      ],
+      "news": "澳元"
+    },
+    {
+      "code": "cmeurusd",
+      "name": "欧元/美元",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_seurusd",
+      "tv": [
+        "FX_IDC:EURUSD",
+        "OANDA:EURUSD"
+      ],
+      "aliases": [
+        "EURUSD",
+        "欧元美元"
+      ],
+      "news": "欧元"
+    },
+    {
+      "code": "cmgbpcny",
+      "name": "英镑/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_sgbpcny",
+      "tv": [
+        "FX_IDC:GBPCNY"
+      ],
+      "aliases": [
+        "GBPCNY",
+        "英镑人民币"
+      ],
+      "news": "英镑"
+    },
+    {
+      "code": "cmaudcny",
+      "name": "澳元/人民币",
+      "category": "外汇",
+      "source": "sina_fx",
+      "symbol": "fx_saudcny",
+      "tv": [
+        "FX_IDC:AUDCNY"
+      ],
+      "aliases": [
+        "AUDCNY",
+        "澳元人民币"
+      ],
+      "news": "澳元"
+    },
+    {
+      "code": "cmgc001",
+      "name": "GC001 国债逆回购",
+      "category": "利率",
+      "source": "tencent_std",
+      "symbol": "sh204001",
+      "tv": [],
+      "aliases": [
+        "204001",
+        "GC001",
+        "国债逆回购",
+        "国债逆回购GC001"
+      ],
+      "news": "国债逆回购利率"
+    },
+    {
+      "code": "cmr001",
+      "name": "R-001 国债逆回购",
+      "category": "利率",
+      "source": "tencent_std",
+      "symbol": "sz131810",
+      "tv": [],
+      "aliases": [
+        "131810",
+        "R-001",
+        "R001",
+        "国债逆回购R001",
+        "深市逆回购"
+      ],
+      "news": "逆回购利率"
+    },
+    {
+      "code": "cmcsi500",
+      "name": "中证500",
+      "category": "指数",
+      "source": "tencent_std",
+      "symbol": "sh000905",
+      "tv": [
+        "SSE:000905"
+      ],
+      "aliases": [
+        "1B0905",
+        "000905",
+        "中证500"
+      ],
+      "news": "中证500指数"
+    },
+    {
+      "code": "cmcsi902",
+      "name": "中证流通",
+      "category": "指数",
+      "source": "tencent_std",
+      "symbol": "sh000902",
+      "tv": [
+        "SSE:000902"
+      ],
+      "aliases": [
+        "000902",
+        "中证流通"
+      ],
+      "news": "中证流通"
+    },
+    {
+      "code": "cmcsi985",
+      "name": "中证全指",
+      "category": "指数",
+      "source": "tencent_std",
+      "symbol": "sh000985",
+      "tv": [
+        "SSE:000985"
+      ],
+      "aliases": [
+        "883957",
+        "000985",
+        "中证全指",
+        "同花顺全A"
+      ],
+      "news": "中证全指"
+    },
+    {
+      "code": "cmcsi300",
+      "name": "沪深300",
+      "category": "指数",
+      "source": "tencent_std",
+      "symbol": "sh000300",
+      "tv": [
+        "SSE:000300"
+      ],
+      "aliases": [
+        "000300",
+        "沪深300"
+      ],
+      "news": "沪深300指数"
+    },
+    {
+      "code": "cmsse50",
+      "name": "上证50",
+      "category": "指数",
+      "source": "tencent_std",
+      "symbol": "sh000016",
+      "tv": [
+        "SSE:000016"
+      ],
+      "aliases": [
+        "000016",
+        "上证50"
+      ],
+      "news": "上证50指数"
+    }
+  ]
+}

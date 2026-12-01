@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>QuoteTerminal</AssemblyName>
+    <RootNamespace>QuoteTerminal.Wpf</RootNamespace>
+    <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\bridge\bridge.json" Link="bridge\bridge.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\bridge\live.json" Link="bridge\live.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\bridge\live.json')" />
+    <None Include="..\..\bridge\fetch_live.py" Link="bridge\fetch_live.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\bridge\bulk_catalog.json" Link="bridge\bulk_catalog.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

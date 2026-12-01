@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "note": "QuoteTerminal SQLite 数据契约。Python 写端(sqlite_store.py)与 Swift 读端(SQLiteStore.swift)共享此约定；json 桥接文件继续写，作为 DB 不可用时的降级回退。",
+  "db_file": "bridge/quotes.sqlite3",
+  "journal_mode": "WAL",
+  "tables": {
+    "meta": {"key": "TEXT PRIMARY KEY", "value": "TEXT NOT NULL"},
+    "watchlist": {
+      "code": "TEXT PRIMARY KEY",
+      "name": "TEXT NOT NULL",
+      "market": "TEXT NOT NULL",
+      "sort_order": "INTEGER NOT NULL"
+    },
+    "klines": {
+      "code": "TEXT PRIMARY KEY",
+      "bars": "TEXT NOT NULL",
+      "bar_count": "INTEGER NOT NULL",
+      "updated_at": "TEXT NOT NULL"
+    },
+    "quotes": {
+      "code": "TEXT PRIMARY KEY",
+      "payload": "TEXT NOT NULL",
+      "updated_at": "TEXT NOT NULL"
+    },
+    "minutes": {
+      "code": "TEXT PRIMARY KEY",
+      "points": "TEXT NOT NULL",
+      "updated_at": "TEXT NOT NULL"
+    },
+    "news": {
+      "code": "TEXT PRIMARY KEY",
+      "items": "TEXT NOT NULL",
+      "updated_at": "TEXT NOT NULL"
+    },
+    "holdings": {
+      "code": "TEXT PRIMARY KEY",
+      "points": "TEXT NOT NULL",
+      "updated_at": "TEXT NOT NULL"
+    }
+  },
+  "meta_keys": ["schema_version", "captured_at", "source", "market_status", "watchlist_hash"],
+  "migration": "从 bridge.json + plist(effective_watchlist) 一次性导入；DB 存在且 schema_version 匹配则跳过。"
+}

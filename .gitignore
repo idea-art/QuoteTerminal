@@ -1,0 +1,44 @@
+# SwiftPM build output
+.build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated bridge data — refresh locally, do not commit
+bridge/bridge.json
+bridge/live.json
+bridge/payload.json
+bridge/mcp_raw/
+bridge/*.sqlite3
+bridge/*.sqlite3-*
+bridge/_*.json
+bridge/_*.log
+bridge/*.log
+bridge/*.pid
+bridge/.refresher.pid
+
+# Local app state and diagnostics
+output/
+backup/
+_app_binary_backups/
+py_probe/
+*.zip
+*.bak
+*.bak_*
+*.bak_*/
+
+# Editor / temporary files
+*.swp
+*.tmp
+*.local
