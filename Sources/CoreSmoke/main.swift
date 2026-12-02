@@ -377,6 +377,41 @@ let hiddenOK = !hiddenBefore && hiddenAfter && hiddenCleared && hiddenNameOK
 print("[\(hiddenOK ? "PASS" : "FAIL")] CLI 隐藏代码加入自选后可见 — 前\(hiddenBefore)/后\(hiddenAfter)/撤销\(hiddenCleared)/名称\(hiddenNameOK)")
 if !hiddenOK { exit(4) }
 
+// 5b. v3.40 分时真实时间轴 + 成交量量纲验证
+// 旧实现 X 轴按点数均分（盘中 10 点也铺满全天）、均价 ca/cv 未除量纲，
+// 导致 A 股均价放大 100 倍撑爆 Y 轴、价格线被压平。这里同时守住三件事。
+let aSession = ChartGeometry.MinuteSession.aShare
+let hkSession = ChartGeometry.MinuteSession.hk
+let map0930 = aSession.fraction("0930"), map1130 = aSession.fraction("1130")
+let map1300 = aSession.fraction("1300"), map1500 = aSession.fraction("1500")
+let mapHK1200 = hkSession.fraction("1200"), mapHK1600 = hkSession.fraction("1600")
+let map0939 = aSession.fraction("0939")
+let timeMapOK = abs(map0930 - 0) < 0.001
+    && abs(map1130 - 0.5) < 0.001
+    && abs(map1300 - 0.5) < 0.001
+    && abs(map1500 - 1) < 0.001
+    && abs(mapHK1200 - Float(150.0 / 330.0)) < 0.001
+    && abs(mapHK1600 - 1) < 0.001
+    && map0939 < 0.05   // 盘中 10 点只占全天很小一段，不铺满
+let marksOK = ChartGeometry.minuteTimeMarks(
+    bridge.minutes["sh601318"] ?? [], session: aSession).count == 5
+func minuteAvgSample(_ code: String, _ s: ChartGeometry.MinuteSession) -> (Double, Double)? {
+    guard let p = bridge.minutes[code]?.last else { return nil }
+    return (ChartGeometry.minuteAverage(p, session: s), p.p)
+}
+var unitOK = false
+var unitDetail = "缺少样本"
+if let a = minuteAvgSample("sh601318", aSession), let h = minuteAvgSample("hk00700", hkSession) {
+    unitOK = a.0 > a.1 * 0.8 && a.0 < a.1 * 1.2
+        && h.0 > h.1 * 0.8 && h.0 < h.1 * 1.2
+    unitDetail = String(format: "A均价%.2f/价%.2f 港均价%.2f/价%.2f", a.0, a.1, h.0, h.1)
+}
+let minuteGeoOK = timeMapOK && marksOK && unitOK
+print("[\(minuteGeoOK ? "PASS" : "FAIL")] v3.40 分时时间轴/量纲 — "
+    + "时间\(timeMapOK)/刻度\(marksOK)/均价\(unitOK) \(unitDetail)")
+if !minuteGeoOK { exit(6) }
+
+
 // 3.6 双通道轻量补丁校验：live.json 可解码 + patch 只换动态字段、保留 klines。
 let liveURL = ProjectPaths.livePatchFile()
 var livePatchOK = false

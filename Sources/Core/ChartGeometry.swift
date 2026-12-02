@@ -344,19 +344,19 @@ public enum ChartGeometry {
     /// 分时图的十字光标叠加（独立于主几何）。
     public static func minutesCursorOverlay(_ pts: [MinutePoint], prevClose: Double,
                                             viewport: ChartViewport,
-                                            palette: ChartPalette = .light) -> [Vertex] {
+                                            palette: ChartPalette = .light,
+                                            session: MinuteSession = .aShare) -> [Vertex] {
         var v: [Vertex] = []
         guard pts.count > 1, prevClose > 0,
               let cur = viewport.cursor, cur >= 0, cur < pts.count else { return v }
         let prices = pts.map(\.p)
-        let avg = pts.map { $0.ca / max($0.cv, 1) }
+        let avg = pts.map { $0.ca / max($0.cv, 1) / session.volumeUnit }
         var hi = max((prices + avg).max() ?? prevClose, prevClose)
         var lo = min((prices + avg).min() ?? prevClose, prevClose)
         let span0 = max(hi - lo, 1e-4)
         hi += span0 * 0.08; lo -= span0 * 0.08
         let span = hi - lo
-        let n = pts.count
-        let xAt: (Int) -> Float = { plotLeft + (Float($0) / Float(n - 1)) * (plotRight - plotLeft) }
+        let xAt: (Int) -> Float = { plotLeft + session.fraction(pts[$0].t) * (plotRight - plotLeft) }
         let yAt: (Double) -> Float = { plotBottom + Float(($0 - lo) / span) * (plotTop - plotBottom) }
         let cx = xAt(cur)
         rect(&v, cx - 0.0012, plotBottom, cx + 0.0012, plotTop, palette.cursor)
@@ -379,11 +379,78 @@ public enum ChartGeometry {
 
     // MARK: - 分时坐标轴刻度
 
+    /// 分时交易时段与成交量量纲（v3.40）。
+    /// X 轴必须按真实交易时间映射，不能按数据点数均分：盘中只有 30 个点时，
+    /// 按点数铺满全宽会让轴标签显示 09:30~09:59 却占满 09:30~15:00 的位置，
+    /// 看起来"时间覆盖与当前不一致"；午休 90 分钟也会被错误压缩。
+    /// 量纲：腾讯/东财 A 股累计量单位是「手」(100 股)，港美股是「股」，
+    /// 均价 = ca / cv / volumeUnit，混用会让 A 股均价放大 100 倍撑爆 Y 轴。
+    public enum MinuteSession {
+        case aShare   // 09:30-11:30 / 13:00-15:00，共 240 分钟
+        case hk       // 09:30-12:00 / 13:00-16:00，共 330 分钟
+        case us       // 22:30-05:00（跨午夜），共 390 分钟
+
+        public var volumeUnit: Double {
+            switch self { case .aShare: return 100; case .hk, .us: return 1 }
+        }
+
+        /// HHMM → 交易时段内的归一化位置 [0,1]，午休折叠到上午末尾。
+        public func fraction(_ t: String) -> Float {
+            guard t.count == 4, let v = Int(t) else { return 0 }
+            let mins = Float(v / 100 * 60 + v % 100)
+            switch self {
+            case .aShare:
+                let open: Float = 9 * 60 + 30, amEnd: Float = 11 * 60 + 30
+                let pmStart: Float = 13 * 60, close: Float = 15 * 60
+                // 只计两段实际交易时长（120+120=240），不能把午休 90 分钟算进分母。
+                let total = (amEnd - open) + (close - pmStart)
+                if mins <= open { return 0 }
+                if mins <= amEnd { return (mins - open) / total }
+                if mins < pmStart { return (amEnd - open) / total }
+                if mins <= close { return ((amEnd - open) + (mins - pmStart)) / total }
+                return 1
+            case .hk:
+                let open: Float = 9 * 60 + 30, amEnd: Float = 12 * 60
+                let pmStart: Float = 13 * 60, close: Float = 16 * 60
+                let total = (amEnd - open) + (close - pmStart)
+                if mins <= open { return 0 }
+                if mins <= amEnd { return (mins - open) / total }
+                if mins < pmStart { return (amEnd - open) / total }
+                if mins <= close { return ((amEnd - open) + (mins - pmStart)) / total }
+                return 1
+            case .us:
+                let open: Float = 21 * 60 + 30, close: Float = 29 * 60
+                var m = mins
+                if m < open { m += 24 * 60 }   // 00:00-04:59 视为次日
+                return min(max((m - open) / (close - open), 0), 1)
+            }
+        }
+
+        /// 固定真实时间刻度（归一化位置 + 标签），与当前已到点数无关。
+        public var timeMarks: [(Float, String)] {
+            switch self {
+            case .aShare:
+                return [(0, "09:30"), (0.25, "10:30"), (0.5, "11:30/13:00"),
+                        (0.75, "14:00"), (1, "15:00")]
+            case .hk:
+                let total: Float = 330
+                let am: Float = 150
+                return [(0, "09:30"), (120 / total, "11:30"),
+                        (am / total, "12:00/13:00"),
+                        ((am + 60) / total, "14:00"), (1, "16:00")]
+            case .us:
+                return [(0, "22:30"), (90 / 390, "00:00"), (210 / 390, "02:30"),
+                        (330 / 390, "05:00"), (1, "收盘")]
+            }
+        }
+    }
+
     /// 分时价格档位（含 8% 上下留白，与 minutes 几何一致），从高到低共 5 档。
-    public static func minutePriceLevels(_ pts: [MinutePoint], prevClose: Double) -> [Double] {
+    public static func minutePriceLevels(_ pts: [MinutePoint], prevClose: Double,
+                                         session: MinuteSession = .aShare) -> [Double] {
         guard pts.count > 1, prevClose > 0 else { return [] }
         let prices = pts.map(\.p)
-        let avg = pts.map { $0.ca / max($0.cv, 1) }
+        let avg = pts.map { $0.ca / max($0.cv, 1) / session.volumeUnit }
         var hi = max((prices + avg).max() ?? prevClose, prevClose)
         var lo = min((prices + avg).min() ?? prevClose, prevClose)
         let pad = max(hi - lo, 1e-4) * 0.08
@@ -391,36 +458,39 @@ public enum ChartGeometry {
         return (0...4).reversed().map { lo + (hi - lo) * Double($0) / 4 }
     }
 
-    /// 分时时间刻度（NDC x + HH:mm），均匀取最多 5 个采样点。
-    public static func minuteTimeMarks(_ pts: [MinutePoint]) -> [(x: Float, label: String)] {
-        let n = pts.count
-        guard n > 0 else { return [] }
-        let slots = min(5, n)
-        return (0..<slots).map { k in
-            let i = slots == 1 ? 0 : Int(round(Double(k) * Double(n - 1) / Double(slots - 1)))
-            let x = plotLeft + (Float(i) / Float(max(n - 1, 1))) * (plotRight - plotLeft)
-            let t = pts[i].t
-            let label = t.count == 4 ? String(t.prefix(2)) + ":" + String(t.suffix(2)) : t
-            return (x, label)
+    /// 分时时间刻度（NDC x + HH:mm）：固定交易时段刻度，不随已到数据点漂移。
+    public static func minuteTimeMarks(_ pts: [MinutePoint],
+                                       session: MinuteSession = .aShare) -> [(x: Float, label: String)] {
+        guard !pts.isEmpty else { return [] }
+        return session.timeMarks.map {
+            (plotLeft + $0.0 * (plotRight - plotLeft), $0.1)
         }
+    }
+
+    /// 均价线数值（供 tooltip / 图例）。
+    public static func minuteAverage(_ p: MinutePoint, session: MinuteSession = .aShare) -> Double {
+        p.ca / max(p.cv, 1) / session.volumeUnit
     }
 
     /// Build intraday time-sharing vertices (price line + average line + baseline).
     public static func minutes(_ pts: [MinutePoint], prevClose: Double,
                                viewport: ChartViewport,
                                palette: ChartPalette = .light,
-                               includeCursor: Bool = true) -> [Vertex] {
+                               includeCursor: Bool = true,
+                               session: MinuteSession = .aShare) -> [Vertex] {
         var v: [Vertex] = []
         guard pts.count > 1, prevClose > 0 else { return v }
         let prices = pts.map(\.p)
-        let avg = pts.map { $0.ca / max($0.cv, 1) }
+        let avg = pts.map { $0.ca / max($0.cv, 1) / session.volumeUnit }
         var hi = max((prices + avg).max() ?? prevClose, prevClose)
         var lo = min((prices + avg).min() ?? prevClose, prevClose)
         let span0 = max(hi - lo, 1e-4)
         hi += span0 * 0.08; lo -= span0 * 0.08
         let span = hi - lo
         let n = pts.count
-        let xAt: (Int) -> Float = { plotLeft + (Float($0) / Float(n - 1)) * (plotRight - plotLeft) }
+        // v3.40：按真实交易时间映射，盘中 30 个点只占全天 30/240 的宽度，
+        // 剩余右侧留白；午休缺口不再被压缩。
+        let xAt: (Int) -> Float = { plotLeft + session.fraction(pts[$0].t) * (plotRight - plotLeft) }
         let yAt: (Double) -> Float = { plotBottom + Float(($0 - lo) / span) * (plotTop - plotBottom) }
 
         let baseY = yAt(prevClose)

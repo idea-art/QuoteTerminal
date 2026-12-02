@@ -111,6 +111,14 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 SNAPSHOT_URL = "https://qt.gtimg.cn/q={codes}"
 KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{limit},qfq"
 MINUTE_URL = "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}"
+# v3.40：腾讯 ifzq 分时端点 2026-12 起被自家 WAF 拦截（HTTP 501，跳转 waf.tencent.com），
+# 分时长期停在开盘最初几分钟。东财 trends2 当日分时实测可用（A股/港股/美股均通），
+# 作为备源：腾讯失败或点数不足时自动接管。字段 f51..f58 = 时间,价,开,高,低,分钟量,分钟额,均价。
+EM_MINUTE_HOSTS = ("33.push2.eastmoney.com", "push2his.eastmoney.com",
+                   "push2delay.eastmoney.com")
+EM_MINUTE_PATH = ("/api/qt/stock/trends2/get?secid={secid}"
+                  "&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57,f58"
+                  "&ndays=1&iscr=0")
 # 个股相关新闻（腾讯证券 gu.qq.com 同源接口）：返回 title/time/src/url。
 NEWS_URL = ("https://proxy.finance.qq.com/ifzqgtimg/appstock/news/info/search"
             "?_appver=1.0&page=1&symbol={code}&n={n}&type=2")
@@ -823,16 +831,88 @@ def _fetch_kline_impl(code, limit=KLINE_LIMIT):
     return nodes
 
 
+def minute_secid(code):
+    """内部代码 → 东财 secid（实测 sh→1 / sz→0 / hk→116 / us→105）。
+    大宗/指数等无对应分时接口的返回 None。"""
+    low = code.lower()
+    if low.startswith("sh") and code[2:].isdigit():
+        return "1." + code[2:]
+    if low.startswith(("sz", "bj")) and code[2:].isdigit():
+        return "0." + code[2:]
+    if low.startswith("hk") and code[2:].isdigit():
+        return "116." + code[2:].zfill(5)
+    if low.startswith("us") and code[2:].isalpha():
+        return "105." + code[2:].upper()
+    return None
+
+
+def em_trends_to_lines(rows):
+    """东财 trends2 的「分钟量/额」累加成腾讯格式的「累计量/额」字符串行。
+    腾讯分时行格式："HHMM price cumVol(手) cumAmt(元)"；下游 minute_to_points
+    与 Swift 均价计算都依赖这个口径，不能在备源侧另起格式。"""
+    out, cum_v, cum_a = [], 0.0, 0.0
+    for row in rows or []:
+        parts = str(row).split(",")
+        if len(parts) < 7:
+            continue
+        m = re.search(r"(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})", parts[0])
+        if not m:
+            continue
+        price = fnum(parts[1])
+        if price <= 0:
+            continue
+        cum_v += fnum(parts[5])
+        cum_a += fnum(parts[6])
+        out.append(f"{m.group(4)}{m.group(5)} {price:g} {cum_v:g} {cum_a:.2f}")
+    return out
+
+
 def fetch_minute(code):
-    # 大宗标的（逆回购/外汇/期货/指数）腾讯 ifzq 分时接口无对应数据，直接跳过。
+    # 大宗标的（逆回购/外汇/期货/指数）无对应分时接口，直接跳过。
     if is_bulk(code):
         return {}
+    lines, date, source = [], "", "tencent"
+
+    # 主源：腾讯 ifzq
     api_code = canonical_code(code)
-    obj = json.loads(http_get(MINUTE_URL.format(code=api_code)))
-    d = (obj.get("data") or {}).get(api_code) or {}
-    payload = d.get("data") or {}
-    lines = payload.get("data") or []
-    return {code: {"data": {"data": lines, "date": payload.get("date", "")}}}
+    try:
+        obj = json.loads(http_get(MINUTE_URL.format(code=api_code)))
+        d = (obj.get("data") or {}).get(api_code) or {}
+        payload = d.get("data") or {}
+        lines = payload.get("data") or []
+        date = payload.get("date", "")
+    except Exception as e:
+        _obs_log("minute.source", level="warn", code=code, source="tencent",
+                 ok=False, reason=str(e)[:120])
+        lines = []
+
+    # v3.40：腾讯 501 / 空数据 / 点数不足 → 东财 trends2 备源。
+    # 只在备源点数更多时接管，避免把已有较长序列反向缩短（退避逻辑依赖点数）。
+    if len(lines) < MINUTE_MIN_POINTS:
+        secid = minute_secid(code)
+        if secid:
+            # 东财单域名会间歇性 RemoteDisconnected；轮换域名直到拿到更多点。
+            for host in EM_MINUTE_HOSTS:
+                try:
+                    url = "https://" + host + EM_MINUTE_PATH.format(secid=secid)
+                    obj = json.loads(http_get(url))
+                    node = obj.get("data") or {}
+                    em_lines = em_trends_to_lines(node.get("trends") or [])
+                    if len(em_lines) > len(lines):
+                        lines, source = em_lines, "eastmoney:" + host.split(".")[0]
+                        # 东财每行自带日期，取首行；raw date 供跨日新鲜度判断。
+                        first = str((node.get("trends") or [""])[0])
+                        m = re.search(r"(\d{4})-(\d{2})-(\d{2})", first)
+                        date = (m.group(1) + m.group(2) + m.group(3)) if m else ""
+                        break
+                except Exception as e:
+                    _obs_log("minute.source", level="warn", code=code,
+                             source="eastmoney:" + host.split(".")[0], ok=False,
+                             reason=str(e)[:120])
+
+    if lines:
+        _obs_log("minute.source", code=code, source=source, ok=True, points=len(lines))
+    return {code: {"data": {"data": lines, "date": date}}}
 
 
 def fetch_news(code, n=NEWS_LIMIT):

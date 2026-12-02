@@ -2,6 +2,14 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v3.40 — 2026-12-02
+
+- Fixed the intraday (time-sharing) chart showing stale, partial data and a time axis that did not match the current session.
+- Data layer: the Tencent intraday endpoint started returning HTTP 501 from its own WAF, leaving series frozen at the first ~10 minutes of trading. The bridge now falls back to East Money's `trends2` endpoint, rotating across three hosts when one is throttled, and converts its per-minute volume/amount into the same cumulative format used by the primary source. A-share, Hong Kong and US symbols all recover full same-day series.
+- Chart layer: volume units differ by market — A-share cumulative volume is in lots (100 shares) while Hong Kong/US is in shares. The old average-price calculation omitted this factor, inflating A-share averages 100x and flattening the price line. All average-price paths now use a per-market `volumeUnit`.
+- The X axis now maps points to real trading time (A-share 240 minutes, Hong Kong 330, US overnight 390) with fixed time labels, instead of spreading however many points happen to exist across the full width. Lunch breaks are no longer compressed, partial sessions leave correct right-side whitespace, and the crosshair looks up the nearest point by time.
+- Verified with a new CoreSmoke assertion covering time mapping, tick marks, and both market volume units; end-to-end screenshot confirms Hong Kong labels `09:30 / 11:30 / 12:00|13:00 / 14:00 / 16:00` and a price line ending at the current time with correct whitespace.
+
 ## v3.39 — 2026-12-01
 
 - Fixed an issue where a symbol added through CLI lookup and then explicitly added to the watchlist stayed invisible in the sidebar. Such codes were registered in the CLI hidden-cache set, and `addWatch` only cleared the removal set, so the watchlist filter kept excluding them.

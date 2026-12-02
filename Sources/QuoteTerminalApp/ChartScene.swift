@@ -15,6 +15,8 @@ struct ChartScene {
     var bars: [Bar] = []
     var minutes: [MinutePoint] = []
     var prevClose: Double = 0
+    /// v3.40：分时交易时段（决定 X 轴时间映射与均价量纲）。
+    var minuteSession: ChartGeometry.MinuteSession = .aShare
     var viewport: ChartViewport = ChartViewport()
     var layout: PanelLayout = .compute(showVolume: false, showHolding: false, holdingAvailable: false)
     var holdings: [HoldingPoint] = []
@@ -36,6 +38,7 @@ struct ChartScene {
         var s = mode == .kline ? "K" : "M"
         s += "|\(b.count)|\(first?.date ?? "-")|\(last?.date ?? "-")|\(Self.fmt(last?.close))"
         s += "|\(m.count)|\(Self.fmt(m.last?.p))"
+        s += "|\(minuteSession == .aShare ? "A" : minuteSession == .hk ? "H" : "U")"
         s += "|\(Self.fmt(Double(viewport.zoom)))|\(Self.fmt(Double(viewport.pan)))|\(viewport.baseCount)"
         s += "|\(layoutFingerprint)"
         s += "|\(hold.count)|\(Self.fmt(hold.last?.ratio))"
@@ -98,7 +101,8 @@ struct ChartScene {
             return v
         case .minute:
             return ChartGeometry.minutes(minutes, prevClose: prevClose, viewport: viewport,
-                                         palette: palette, includeCursor: false)
+                                         palette: palette, includeCursor: false,
+                                         session: minuteSession)
         }
     }
 
@@ -127,7 +131,8 @@ struct ChartScene {
             return v
         case .minute:
             return ChartGeometry.minutesCursorOverlay(minutes, prevClose: prevClose,
-                                                       viewport: viewport, palette: palette)
+                                                       viewport: viewport, palette: palette,
+                                                       session: minuteSession)
         }
     }
 }

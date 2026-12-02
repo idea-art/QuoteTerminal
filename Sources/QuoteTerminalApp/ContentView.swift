@@ -1112,7 +1112,8 @@ struct ContentView: View {
                             } else {
                                 MinuteAxisOverlay(points: store.minutes(selected),
                                                   prevClose: store.displayQuote(selected)?.quote.prev_close ?? 0,
-                                                  dark: colorScheme == .dark)
+                                                  dark: colorScheme == .dark,
+                                                  session: minuteSession(selected))
                             }
                         }
                         .frame(width: geo.size.width, height: max(geo.size.height, 200))
@@ -1433,6 +1434,14 @@ struct ContentView: View {
 
     /// v2.56：渲染场景（把几何重建下沉到 ChartView 内部，SwiftUI 只传输入）。
     /// 这里只做廉价的组装（均为 O(1) 的缓存查询），不再在 body 求值期重建顶点。
+    /// v3.40：按代码前缀选分时交易时段（A股240分钟/港股330分钟/美股跨午夜）。
+    private func minuteSession(_ code: String) -> ChartGeometry.MinuteSession {
+        let low = code.lowercased()
+        if low.hasPrefix("hk") { return .hk }
+        if low.hasPrefix("us") { return .us }
+        return .aShare
+    }
+
     private var chartScene: ChartScene {
         // 探针：body 每求值一次必过此处，故此计数即 SwiftUI 重渲染次数。
         MemProbe.bump("scene")
@@ -1449,6 +1458,7 @@ struct ContentView: View {
             scene.mode = .minute
             scene.minutes = store.minutes(selected)
             scene.prevClose = store.displayQuote(selected)?.quote.prev_close ?? 0
+            scene.minuteSession = minuteSession(selected)
             scene.viewport = viewport
             scene.layout = panelLayout
         }
@@ -1458,15 +1468,31 @@ struct ContentView: View {
     }
 
     private func cursorSlot(x: CGFloat, width: CGFloat) -> Int {
-        let n = mode == .kline ? currentBars.count : store.minutes(selected).count
-        guard n > 1, width > 0 else { return 0 }
         // 把屏幕位置先换算到 Metal 的 NDC，再按绘图区边界归一化，
         // 这样十字光标与鼠标位置、时间刻度三者严格对齐。
         let ndc = Float(x / width) * 2 - 1
         let t = CGFloat((ndc - ChartGeometry.plotLeft)
                         / (ChartGeometry.plotRight - ChartGeometry.plotLeft))
         let rel = min(max(t, 0), 1)
-        let visible = mode == .kline ? max(viewport.window(n).count, 1) : n
+
+        if mode == .minute {
+            // v3.40：分时 X 轴按真实时间映射（非点数均分），光标也要按时间反查，
+            // 否则右侧留白区会把光标指到错误的数据点。
+            let pts = store.minutes(selected)
+            guard pts.count > 1, width > 0 else { return 0 }
+            let session = minuteSession(selected)
+            var best = 0
+            var bestGap = CGFloat.greatestFiniteMagnitude
+            for (i, p) in pts.enumerated() {
+                let gap = abs(CGFloat(session.fraction(p.t)) - rel)
+                if gap < bestGap { bestGap = gap; best = i }
+            }
+            return best
+        }
+
+        let n = currentBars.count
+        guard n > 1, width > 0 else { return 0 }
+        let visible = max(viewport.window(n).count, 1)
         return Int(rel * CGFloat(max(visible - 1, 0)))
     }
 
@@ -1515,7 +1541,8 @@ struct ContentView: View {
                 TipRow(label: "时间", value: "\(p.t.prefix(2)):\(p.t.suffix(2))"),
                 TipRow(label: "价", value: String(format: "%.2f", p.p), tinted: tint),
                 TipRow(label: "涨跌", value: String(format: "%+.2f%%", chg), tinted: tint),
-                TipRow(label: "均价", value: String(format: "%.2f", p.ca / max(p.cv, 1))),
+                TipRow(label: "均价", value: String(format: "%.2f",
+                    ChartGeometry.minuteAverage(p, session: minuteSession(selected)))),
                 TipRow(label: "分钟量", value: formatVolume(cumVol)),
             ]
         }

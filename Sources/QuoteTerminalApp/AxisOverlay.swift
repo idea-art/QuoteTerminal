@@ -145,6 +145,8 @@ struct MinuteAxisOverlay: View {
     let points: [MinutePoint]
     let prevClose: Double
     let dark: Bool
+    /// v3.40：交易时段决定 X 轴真实时间刻度与均价量纲。
+    var session: ChartGeometry.MinuteSession = .aShare
 
     // 分时模式始终全高，与默认 plotTop/plotBottom 一致
     private let layout: PanelLayout = .compute(showVolume: false, showHolding: false)
@@ -156,7 +158,8 @@ struct MinuteAxisOverlay: View {
             let w = g.size.width
             let h = g.size.height
             ZStack {
-                ForEach(Array(ChartGeometry.minutePriceLevels(points, prevClose: prevClose).enumerated()),
+                ForEach(Array(ChartGeometry.minutePriceLevels(points, prevClose: prevClose,
+                                                               session: session).enumerated()),
                         id: \.offset) { idx, level in
                     let t = 1.0 - Double(idx) / 4.0
                     let ndcY = layout.klineBottom
@@ -168,7 +171,7 @@ struct MinuteAxisOverlay: View {
                         .position(x: AxisSpace.priceLabelX(width: w),
                                   y: AxisSpace.screenY(ndcY, height: h))
                 }
-                ForEach(ChartGeometry.minuteTimeMarks(points), id: \.x) { mark in
+                ForEach(ChartGeometry.minuteTimeMarks(points, session: session), id: \.x) { mark in
                     Text(mark.label)
                         .font(.system(size: 10))
                         .monospacedDigit()
