@@ -362,6 +362,21 @@ try? FileManager.default.removeItem(at: testBridgeURL)
 try? FileManager.default.removeItem(at: testSignalURL)
 if !watchOK || !signalOK { exit(3) }
 
+// 3.5b v3.39：CLI 隐藏组代码显式加入自选后必须从隐藏集撤销并出现在侧栏。
+// 典型场景：先 CLI 查过 hk01910（新秀丽）登记进隐藏缓存，再点候选加入自选。
+let hiddenSuite = UserDefaults(suiteName: "QuoteTerminal.smoke.\(UUID().uuidString)")!
+hiddenSuite.set(["hk01910", "usmu"], forKey: "QuoteTerminal.cliHiddenCodes")
+try? Data(contentsOf: projectRoot.appendingPathComponent("bridge/bridge.json")).write(to: testBridgeURL)
+let hiddenStore = BridgeStore(fileURL: testBridgeURL, defaults: hiddenSuite)
+let hiddenBefore = hiddenStore.watchlist.contains { $0.code == "hk01910" }
+hiddenStore.addWatch(code: "hk01910", name: "新秀丽", market: "HK")
+let hiddenAfter = hiddenStore.watchlist.contains { $0.code == "hk01910" }
+let hiddenCleared = !(hiddenSuite.stringArray(forKey: "QuoteTerminal.cliHiddenCodes") ?? []).contains("hk01910")
+let hiddenNameOK = hiddenStore.watchlist.first { $0.code == "hk01910" }?.name == "新秀丽"
+let hiddenOK = !hiddenBefore && hiddenAfter && hiddenCleared && hiddenNameOK
+print("[\(hiddenOK ? "PASS" : "FAIL")] CLI 隐藏代码加入自选后可见 — 前\(hiddenBefore)/后\(hiddenAfter)/撤销\(hiddenCleared)/名称\(hiddenNameOK)")
+if !hiddenOK { exit(4) }
+
 // 3.6 双通道轻量补丁校验：live.json 可解码 + patch 只换动态字段、保留 klines。
 let liveURL = ProjectPaths.livePatchFile()
 var livePatchOK = false

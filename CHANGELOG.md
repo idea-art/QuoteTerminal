@@ -2,6 +2,11 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v3.39 — 2026-12-01
+
+- Fixed an issue where a symbol added through CLI lookup and then explicitly added to the watchlist stayed invisible in the sidebar. Such codes were registered in the CLI hidden-cache set, and `addWatch` only cleared the removal set, so the watchlist filter kept excluding them.
+- Explicitly adding a symbol now also removes it from the hidden-cache set and backfills its display name, so it appears immediately in the correct market group. This was not a watchlist size limit.
+
 ## v3.38 — 2026-12-01
 
 - Removed the persistent accent background on the chart-selected watchlist row. On launch the selected symbol no longer appears highlighted; only mouse hover or keyboard focus produces a highlight, so a single row is highlighted at a time.

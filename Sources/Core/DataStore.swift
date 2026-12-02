@@ -479,12 +479,25 @@ public final class BridgeStore: ObservableObject {
         // 若原本是"删除的基线项"，先撤销删除
         let rm = removedCodes.filter { $0 != c }
         removedCodes = rm
+        // v3.39：若该代码此前被 CLI 查询登记进「隐藏缓存组」，显式加入自选股时
+        // 必须从隐藏集撤销，否则 watchlist 计算仍会把它从侧栏排除——表现就是
+        // "添加成功但列表里看不到"（典型：CLI 查过 fa hk01910 新秀丽后再加入自选）。
+        var hidden = cliHiddenCodes
+        hidden.remove(c)
+        cliHiddenCodes = hidden
         // 用桥接/种子里的已知名称回填
         let known = bridge?.watchlist.first { $0.code == c }
         let item = WatchItem(code: c,
                              name: (name?.isEmpty == false ? name! : known?.name) ?? c.uppercased(),
                              market: (market?.isEmpty == false ? market! : known?.market) ?? inferMarket(c))
-        if !items.contains(where: { $0.code == c }) { items.append(item) }
+        if let idx = items.firstIndex(where: { $0.code == c }) {
+            // 隐藏缓存登记时 name 常是裸代码（如 HK01910）；显式添加带回真名时刷新它。
+            if name?.isEmpty == false, items[idx].name == c.uppercased() {
+                items[idx] = WatchItem(code: c, name: item.name, market: item.market)
+            }
+        } else {
+            items.append(item)
+        }
         addedItems = items
         signalRefresh(reason: "add", codes: [c])   // 即时补 K线/分时，不等 15s 轮询
         // v2.75：新增自选股即后台抓取基本面并写本地缓存，右键打开时秒显、不再依赖网页。
