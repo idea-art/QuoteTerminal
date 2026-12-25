@@ -1,0 +1,58 @@
+name: Release assets
+
+# Attach (or refresh) the macOS DMG on an existing release when dist/ changes.
+# The release tag is derived from the DMG filename: QuoteTerminal-1.1.0-arm64.dmg -> v1.1
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "dist/*.dmg"
+      - ".github/workflows/release-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag from dist/
+        id: tag
+        run: |
+          shopt -s nullglob
+          files=(dist/*.dmg)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No DMG in dist/"
+            exit 1
+          fi
+          first="$(basename "${files[0]}")"
+          ver="$(echo "$first" | sed -E 's/^QuoteTerminal-([0-9]+\.[0-9]+)(\.[0-9]+)?.*/\1/')"
+          echo "tag=v${ver}" >> "$GITHUB_OUTPUT"
+          echo "Resolved ${first} -> v${ver}"
+
+      - name: Ensure release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "QuoteTerminal $TAG" --notes-from-tag
+          fi
+
+      - name: Upload DMG assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.dmg)
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)\t\(.size) bytes"'

@@ -6,6 +6,18 @@ QuoteTerminal is an engineering experiment, not a brokerage product. The goal is
 
 **Current public release: v1.1 (2026-12-25).** See [`CHANGELOG.md`](CHANGELOG.md).
 
+## Download (macOS)
+
+Grab the prebuilt disk image from the [v1.1 release](https://github.com/idea-art/QuoteTerminal/releases/tag/v1.1):
+
+**[QuoteTerminal-1.1.0-arm64.dmg](https://github.com/idea-art/QuoteTerminal/releases/download/v1.1/QuoteTerminal-1.1.0-arm64.dmg)** (19 MB, Apple Silicon, macOS 14+)
+
+1. Open the DMG and drag **QuoteTerminal** into **Applications**.
+2. First launch: right-click **QuoteTerminal** in Applications → **Open** → confirm **Open** again. The build is ad-hoc signed (not notarized), so Gatekeeper asks for this one-time confirmation; if macOS still blocks it, allow it under **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/QuoteTerminal.app`.
+3. The refresh bridge needs Python 3 on the Mac (`/opt/anaconda3/bin/python3` or `/usr/local/bin/python3`, e.g. the python.org installer). All data bridge scripts are bundled inside the app; no separate checkout is required.
+
+The DMG bundles a warm market baseline (quotes, K-lines, news caches) and contains no personal notes or local settings. Builds are reproducible from a compiled bundle with [`scripts/package_dmg.sh`](scripts/package_dmg.sh).
+
 ![App icon](assets/AppIcon.png)
 
 ## Highlights
@@ -26,7 +38,7 @@ QuoteTerminal is an engineering experiment, not a brokerage product. The goal is
 
 | Platform | Requirement |
 |---|---|
-| macOS | macOS 14 or later, Apple Silicon or Intel, Swift 5.9+ toolchain, SQLite 3 |
+| macOS | macOS 14 or later, Apple Silicon or Intel, Swift 5.9+ toolchain, SQLite 3. Prebuilt DMG: Apple Silicon (arm64) |
 | Data refresh | Python 3 (standard library only) |
 | Windows (optional) | Windows 10/11, .NET 8 SDK, Python 3 |
 | Web (optional) | Any modern browser, Python 3 |

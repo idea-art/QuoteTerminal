@@ -461,6 +461,76 @@ def norm_time(t):
     return t
 
 
+# v3.49：港股实时行情（新浪 rt_hk 通道）。
+# 腾讯 qt.gtimg.cn 港图为 15 分钟延时（盘中实测 09:58 系统 / 09:43 行情），
+# 新浪普通 hk 接口同样延时，但 rt_hk 前缀为实时专用（实测时间戳跟随实时钟，延迟 1-2 秒），
+# 免费、无需 key。抓 rt_hk 实时数据覆盖腾讯快照的港股字段，parse_snapshot 无需改动。
+# 新浪失败静默回退腾讯延时源，保证兜底不中断。A 股/美股仍走腾讯（本就实时）。
+SINA_RT = "https://hq.sinajs.cn/list={codes}"
+
+
+def sina_rt_quotes(hk_codes):
+    """抓新浪 rt_hk 实时行情，返回 {code: {字段}}。失败返回 {}（触发回退）。"""
+    if not hk_codes:
+        return {}
+    codes_param = ",".join("rt_" + c for c in hk_codes)
+    req = urllib.request.Request(SINA_RT.format(codes=codes_param), headers={
+        "User-Agent": UA.get("User-Agent", "Mozilla/5.0"),
+        "Referer": "https://finance.sina.com.cn",
+    })
+    try:
+        text = urllib.request.urlopen(req, timeout=8).read().decode("gbk", "ignore")
+    except Exception:
+        return {}
+    out = {}
+    for m in re.finditer(r'hq_str_rt_(hk[A-Za-z0-9]+)="([^"]*)"', text):
+        code, val = m.group(1), m.group(2)
+        f = val.split(",")
+        if len(f) < 19 or not f[6]:
+            continue
+        try:
+            price = float(f[6])
+            if price <= 0:
+                continue
+            out[code] = {
+                "prev": f[3], "open": f[2], "high": f[4], "low": f[5],
+                "price": price, "change": f[7], "pct": f[8],
+                "amount": f[11], "volume": f[12], "date": f[17], "time": f[18],
+            }
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
+def merge_rt_into_tencent_text(tencent_text, rt_map):
+    """把新浪 rt_hk 实时字段覆盖到腾讯快照文本，返回同格式文本供 parse_snapshot 直接解析。
+    腾讯字段：3现价 4昨收 5开盘 30时间 31涨跌 32涨跌% 33最高 34最低 36成交量 37成交额。
+    只覆盖已验证可靠字段；市值/PE/PB 等港股索引不一的字段保留腾讯原值，不硬套。"""
+    def repl(m):
+        code, body = m.group(1), m.group(2)
+        rt = rt_map.get(code)
+        if not rt:
+            return m.group(0)
+        a = body.split("~")
+        if len(a) < 35:
+            return m.group(0)
+        a[3] = str(rt["price"])
+        a[4] = str(rt["prev"])
+        a[5] = str(rt["open"])
+        a[31] = str(rt["change"])
+        a[32] = str(rt["pct"])
+        a[33] = str(rt["high"])
+        a[34] = str(rt["low"])
+        a[30] = (rt["date"] + " " + rt["time"]).strip()
+        try:
+            a[36] = str(rt["volume"])
+            a[37] = str(rt["amount"])
+        except Exception:
+            pass
+        return 'v_' + code + '="' + "~".join(a) + '"'
+    return re.sub(r'v_(hk[A-Za-z0-9]+)="([^"]*)"', repl, tencent_text)
+
+
 def parse_snapshot(code, v):
     """把 qt.gtimg.cn 的 ~ 分隔字段归一化为现有 payload 的 quote 结构。"""
     def at(i):
@@ -730,6 +800,15 @@ def fetch_quotes(codes):
         return bulk_q
     api_codes = [canonical_code(c) for c in codes]
     txt = http_get(SNAPSHOT_URL.format(codes=",".join(api_codes)), decode="gbk")
+    # v3.49：港股叠加新浪 rt_hk 实时价（腾讯源 15 分钟延时），失败自动回退腾讯
+    hk_rt_codes = [c for c in api_codes if c.lower().startswith("hk") and c[2:].isdigit()]
+    if hk_rt_codes:
+        try:
+            rt_map = sina_rt_quotes(hk_rt_codes)
+            if rt_map:
+                txt = merge_rt_into_tencent_text(txt, rt_map)
+        except Exception:
+            pass  # 新浪异常不影响腾讯兜底
     # 接口返回的代码大小写可能与应用存储不一致（如请求 usaapl、返回 usAAPL；
     # 请求 hkhscei、返回 hkHSCEI）。用「规范化后的接口码小写 → 原始应用码」映射，
     # 把结果 key 还原为 watchlist 中的写法，保证 App 能查到（v3.48 修复国企指数停更）。
@@ -2203,6 +2282,63 @@ def owner_alive(pid: int) -> bool:
         return True       # 存在但无权探测，视为存活
 
 
+def ensure_bootstrap():
+    """首次安装自举：缺少 bridge.json 时用内置 seed.json 建立最小基线。
+
+    全新安装（DMG 解压 / 首次启动）只有脚本与 seed.json，没有任何运行时数据。
+    effective_codes / fill_missing 都以 bridge.json 为基线，缺文件会直接抛
+    FileNotFoundError，常驻刷新进程每轮都失败且永不产出数据。
+    这里先写出只含 seed 自选与历史 K 线、无行情快照的 bridge.json，以及对应
+    的 live.json 与空 payload.json；随后的正常 full 轮会抓全实时报价/分时/新闻
+    并重建 bridge。
+    """
+    bp = HERE / "bridge.json"
+    if bp.exists():
+        return False
+    seed_path = HERE / "seed.json"
+    if not seed_path.exists():
+        seed_path = HERE.parent.parent / "Sources" / "Core" / "Resources" / "seed.json"
+    if not seed_path.exists():
+        return False
+    try:
+        seed = json.loads(seed_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"  ! 首次自举读取 seed 失败: {e}", file=sys.stderr)
+        return False
+    watchlist = seed.get("watchlist", [])
+    klines = seed.get("klines", {})
+    now = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
+    bridge = {
+        "schema": 1,
+        "source": "seed",
+        "captured_at": now,
+        "market_status": compute_market_status(),
+        "watchlist": watchlist,
+        "quotes": {},
+        "minutes": {},
+        "klines": klines,
+        "news": {},
+        "holdings": {},
+    }
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    payload_path = HERE / "payload.json"
+    if not payload_path.exists():
+        atomic_write_json(payload_path, {
+            "source": "seed",
+            "captured_at": now,
+            "quotes": {"data": {}},
+            "minutes": {},
+            "klines": {},
+        }, compact=True)
+    live = {k: bridge[k] for k in ("captured_at", "source", "market_status",
+                                   "quotes", "minutes", "news")}
+    atomic_write_json(bp, bridge, compact=True)
+    atomic_write_json(LIVE_PATCH, live, compact=True)
+    print(f"首次启动自举：已从 seed.json 生成基线（{len(watchlist)} 个自选，"
+          f"{len(klines)} 组K线）", flush=True)
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description="用腾讯公开行情接口取代 MCP 抓取自选股行情")
     ap.add_argument("--mode", choices=["snapshot", "full"], default="full")
@@ -2222,6 +2358,9 @@ def main():
     ap.add_argument("--log-keep-days", type=int, default=LOG_KEEP_DAYS, metavar="DAYS",
                     help=f"日志保留天数，按每行时间戳判定（默认 {LOG_KEEP_DAYS}）")
     args = ap.parse_args()
+
+    # 首次安装：任何刷新前先确保 bridge.json 基线存在（幂等，已有则直接返回）
+    ensure_bootstrap()
 
     # 注册优雅退出：App 主动终止时清理 PID 文件，避免残留
     signal.signal(signal.SIGTERM, _handle_sigterm)

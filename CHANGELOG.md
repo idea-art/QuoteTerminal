@@ -6,6 +6,12 @@ This file summarizes user-visible milestones. The full development log remains i
 
 Public release 1.1 (internal builds v3.41–v3.50) plus the optional browser edition.
 
+### macOS download (DMG)
+
+- Published `QuoteTerminal-1.1.0-arm64.dmg` on the v1.1 GitHub release: a drag-to-Applications disk image built from the compiled app bundle, containing the warm market baseline, bundled bridge scripts, an Applications shortcut, and Chinese install notes. Personal notes, logs, and SQLite runtime state are excluded.
+- Added `scripts/package_dmg.sh` and a release-assets workflow so future builds can regenerate and attach the DMG automatically.
+- `fetch_live.py` now bootstraps a minimal `bridge.json` / `live.json` / `payload.json` from the bundled `seed.json` when a clean install has no runtime data, so the refresh bridge starts even without a prewarmed baseline.
+
 ### Browser edition (`web/`)
 
 - Added a static browser app backed by a zero-dependency Python server: grouped watchlist with hover and focus overlays, candlestick chart with MA / RSI(14) / MACD(12,26,9) panes, intraday average-price chart, market heatmap, news reader, fundamentals window, CLI workspace, per-symbol notes, light/dark themes, and responsive phone layouts.

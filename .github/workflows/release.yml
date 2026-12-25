@@ -21,4 +21,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --verify-tag --title "QuoteTerminal $TAG" --notes-from-tag
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "QuoteTerminal $TAG" --notes-from-tag
+          fi
+
+      - name: Upload macOS DMG assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.dmg)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No DMG in dist/ — skipping asset upload"
+            exit 0
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
