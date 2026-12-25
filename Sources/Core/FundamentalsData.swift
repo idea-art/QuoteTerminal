@@ -39,11 +39,16 @@ public enum FundamentalsData {
         public let fetchedAt: Date
         public let source: String
         public let fields: [Field]
+        /// AH 两地上市时实际抓取的主上市地代码（如 hk09980 → sh605499）；nil 表示本上市地直接命中。
+        public let primary: String?
+
+        public var ahMirror: Bool { primary != nil }
 
         public init(code: String, name: String, currency: String, fetchedAt: Date,
-                    source: String, fields: [Field]) {
+                    source: String, fields: [Field], primary: String? = nil) {
             self.code = code; self.name = name; self.currency = currency
             self.fetchedAt = fetchedAt; self.source = source; self.fields = fields
+            self.primary = primary
         }
 
         public func field(_ id: String) -> String? {
@@ -66,7 +71,8 @@ public enum FundamentalsData {
 
     /// 从 statistics 页 HTML 解析出所有非付费字段。纯函数，离线可测。
     public static func parse(html: String, code: String, name: String,
-                             currency: String = "", fetchedAt: Date = Date()) -> Snapshot? {
+                             currency: String = "", fetchedAt: Date = Date(),
+                             primary: String? = nil) -> Snapshot? {
         let pattern = "\\{id:\"([^\"]+)\",title:\"([^\"]+)\",value:(null|\"[^\"]*\"),hover:(null|\"[^\"]*\")"
         guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
         let ns = html as NSString
@@ -104,8 +110,9 @@ public enum FundamentalsData {
                              precise: precise.isEmpty ? nil : precise))
         }
         guard !out.isEmpty else { return nil }
+        let src = "stockanalysis.com/statistics" + (primary.map { " · AH 对应 \($0)" } ?? "")
         return Snapshot(code: code, name: name, currency: currency,
-                        fetchedAt: fetchedAt, source: "stockanalysis.com/statistics", fields: out)
+                        fetchedAt: fetchedAt, source: src, fields: out, primary: primary)
     }
 
     /// 按固定顺序分组。字段 id 不在组表里则归入「其它」。

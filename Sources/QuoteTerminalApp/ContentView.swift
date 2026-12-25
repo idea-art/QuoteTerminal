@@ -14,6 +14,9 @@ struct ContentView: View {
     @State private var selected: String = ProcessInfo.processInfo.environment["QT_SELECT_CODE"] ?? "hk00700"
     @State private var mode: ChartMode = .kline
     @State private var period: BarPeriod = .day
+    // v3.43：K线复权档位（前复权/后复权/除权），真相源 bridge/.kline_mode。
+    @State private var klineMode: KlineAdjustMode = .qfq
+    @State private var klineModeBusy = false
     @State private var viewport = ChartViewport()
     @State private var showCrosshair = false
     // 添加自选股弹窗（模糊查询）
@@ -39,6 +42,10 @@ struct ContentView: View {
     @State private var newsCollapsed = false
     // 外部网页解析失败提示
     @State private var webError: String? = nil
+    // v3.49：当前选中自选股是否已有笔记（驱动 K 线左上角笔记本图标状态）
+    @State private var hasCurrentNote = false
+    // v3.50：笔记保存后自增，驱动左侧自选股名字后的「已有笔记」高亮图标刷新
+    @State private var noteRevision = 0
     // K线副图折叠状态（仅 K线模式有效；持仓区仅港股通个股显示）
     @State private var showVolume = true
     @State private var showHolding = true
@@ -164,6 +171,10 @@ struct ContentView: View {
             Text(webError ?? "")
         }
         .onAppear {
+            // v3.49：同步当前标的笔记状态，并监听笔记窗口关闭后的自动保存广播。
+            hasCurrentNote = StockNotes.hasNote(for: selected)
+            // v3.43：同步当前 K 线复权档位（文件真相源，切档后 App 重启仍保持）。
+            loadKlineMode()
             // v2.80：安装侧栏键盘导航（方向键逐行移动 / 左右键呼出菜单）。
             setupSidebarKeyNav()
             // v2.55：自动化/演示入口 —— 启动时自动打开市场排行榜窗口（默认关闭）
@@ -188,6 +199,13 @@ struct ContentView: View {
                                     .map { $0.code }
                 await FundamentalsCache.shared.refreshStale(codes: codes)
             }
+        }
+        .onChange(of: selected) { _, newCode in
+            hasCurrentNote = StockNotes.hasNote(for: newCode)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: StockNotes.didChangeNotification)) { _ in
+            hasCurrentNote = StockNotes.hasNote(for: selected)
+            noteRevision += 1
         }
         } // v2.90: GeometryReader
     }
@@ -429,6 +447,8 @@ struct ContentView: View {
     /// 单个自选行（从原平铺列表抽出，供分组 Section 复用，UI 与右键菜单保持不变）。
     private func watchRow(_ item: WatchItem) -> some View {
                 let isSelected = (selected == item.code)
+                let _ = noteRevision
+                let hasNote = StockNotes.hasNote(for: item.code)
                 return HStack(spacing: 4) {
                     Button {
                         selected = item.code
@@ -436,9 +456,24 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(item.name.isEmpty ? item.code : item.name)
-                                    .font(Typo.body.font(emphasized: isSelected))
-                                    .lineLimit(1)
+                                HStack(spacing: 4) {
+                                    Text(item.name.isEmpty ? item.code : item.name)
+                                        .font(Typo.body.font(emphasized: isSelected))
+                                        .lineLimit(1)
+                                    // v3.50：已有笔记的自选股，名字后显示与 K 线左上角一致的高亮笔记图标（强调色 + 小圆点）
+                                    if hasNote {
+                                        Image(systemName: "note.text")
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .foregroundStyle(Color.accentColor)
+                                            .overlay(alignment: .topTrailing) {
+                                                Circle().fill(Color.accentColor)
+                                                    .frame(width: 3.5, height: 3.5)
+                                                    .offset(x: 1.5, y: -1.5)
+                                            }
+                                            .frame(width: 14, height: 14)
+                                            .help("\(item.code.uppercased()) 已有笔记")
+                                    }
+                                }
                                 Text(item.code.uppercased())
                                     .font(Typo.micro.monoFont())
                                     .foregroundStyle(.tertiary)
@@ -515,6 +550,17 @@ struct ContentView: View {
                                     .font(.system(size: 16, weight: .semibold))
                                     .foregroundStyle(Color.primary)
                                     .lineLimit(1)
+                                if hasNote {
+                                    Image(systemName: "note.text")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(Color.accentColor)
+                                        .overlay(alignment: .topTrailing) {
+                                            Circle().fill(Color.accentColor)
+                                                .frame(width: 4, height: 4)
+                                                .offset(x: 2, y: -2)
+                                        }
+                                        .frame(width: 16, height: 16)
+                                }
                                 Spacer(minLength: 4)
                                 Text(item.code.uppercased())
                                     .font(.system(size: 13, weight: .medium, design: .monospaced))
@@ -799,6 +845,85 @@ struct ContentView: View {
 
     // MARK: - v2.80 右键 / 键盘菜单共用动作
     /// 右键菜单与键盘方向键弹出的 NSMenu 共用同一执行体，避免两处逻辑漂移。
+    // MARK: - v3.43 K线复权档位
+    /// 档位文件 URL（真相源，与 Python 共用）。
+    private var klineModeFileURL: URL? {
+        guard let root = ProjectPaths.root(bundleURL: Bundle.main.bundleURL) else { return nil }
+        return root.appendingPathComponent("bridge/.kline_mode")
+    }
+
+    /// 读取当前档位（视图出现时同步一次）。
+    private func loadKlineMode() {
+        if let url = klineModeFileURL {
+            klineMode = KlineAdjustStore.read(fileURL: url)
+        }
+    }
+
+    /// 点击标签：按 qfq → hfq → raw 循环。
+    private func cycleKlineMode() {
+        let next: KlineAdjustMode
+        switch klineMode {
+        case .qfq: next = .hfq
+        case .hfq: next = .raw
+        case .raw: next = .qfq
+        }
+        applyKlineMode(next)
+    }
+
+    /// 应用档位：写状态文件 → 启动切档脚本 → 结束后 reload。
+    /// 脚本内部缓存命中则零网络；切档会重建 bridge.json，DataStore 目录监听自动 reload，
+    /// 这里再显式 reload 一次确保 UI 即时刷新。
+    private func applyKlineMode(_ target: KlineAdjustMode) {
+        guard !klineModeBusy else { return }
+        guard let root = ProjectPaths.root(bundleURL: Bundle.main.bundleURL),
+              let modeURL = klineModeFileURL else { return }
+        let script = root.appendingPathComponent("bridge/kline_mode_tool.py")
+        guard FileManager.default.fileExists(atPath: script.path) else { return }
+        // v3.45：不再因「已是当前档位」而直接 return。旧数据可能串档（部分标的是
+        // 旧口径），重复点选当前档位正好触发一次全局归一化，是自愈入口。
+        let fromMode = klineMode   // 切档前旧档，供脚本本地换算兜底
+        _ = KlineAdjustStore.write(target, to: modeURL)   // 先写档位，脚本读同一份
+        klineMode = target
+        klineModeBusy = true
+        // v3.45：档位是全局的，不能只改当前选中股——否则在 AAPL 上切档后再看 NVDA，
+        // NVDA 仍是旧口径。脚本不加 --codes 默认处理全部标的；--offline-only 保证
+        // 只使用三档缓存 / 本地换算，不因一次切档对 79 只标的发起密集网络请求。
+        let toolArgs = ["--mode", target.rawValue,
+                        "--from-mode", fromMode.rawValue,
+                        "--offline-only"]
+        let logURL = root.appendingPathComponent("bridge/kline_mode.log")
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = Process()
+            if let py = ProcessInfo.processInfo.environment["QT_PYTHON"], !py.isEmpty {
+                p.executableURL = URL(fileURLWithPath: py)
+                p.arguments = [script.path] + toolArgs
+            } else {
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                p.arguments = ["python3", script.path] + toolArgs
+            }
+            let log = FileHandle(forWritingAtPath: logURL.path)
+            log?.seekToEndOfFile()
+            p.standardOutput = log
+            p.standardError = log
+            do {
+                try p.run()
+                p.waitUntilExit()
+            } catch {
+                NSLog("[KlineMode] 启动失败: \(error)")
+            }
+            DispatchQueue.main.async {
+                self.klineModeBusy = false
+                // 显式失效 K 线缓存并发布变更，避免 reload 被 DecodeGate 判重复时
+                // 图表继续使用旧档位数据；随后再 reload 一次让新 bridge.json 生效。
+                self.store.invalidateKlineCachesAndNotify()
+                self.store.reload()
+            }
+        }
+    }
+
     private func performMenuAction(_ action: WatchMenuAction, item: WatchItem) {
         let name = item.name.isEmpty ? item.code.uppercased() : item.name
         switch action {
@@ -834,6 +959,8 @@ struct ContentView: View {
             }
         case .openFundamentals:
             FundamentalsWindowManager.shared.open(code: item.code, name: name)
+        case .openNotes:
+            StockNotesWindowManager.shared.open(code: item.code, name: name)
         case .openTradingView:
             guard let tv = TradingViewLink.url(forCode: item.code) else { return }
             ExternalWebWindowManager.shared.open(url: tv, title: "\(name) · TradingView")
@@ -987,6 +1114,8 @@ struct ContentView: View {
         keyNav.onOpenFundamentals = { self.openFundamentalsForFocusedWatch() }
         // v3.35：F10 严格按当前高亮行打开基本面（无高亮不打开）。
         keyNav.onOpenFundamentalsForHighlighted = { self.openFundamentalsForHighlightedWatch() }
+        // v3.47：R 键刷新实时行情（与控制栏刷新按钮、无数据页「刷新行情」同语义）。
+        keyNav.onRefreshQuotes = { self.store.reload() }
         // sheet/alert 弹出时 Esc 交给系统关闭浮层，不误退 CLI。
         keyNav.isCLIActive = {
             self.workspaceTab == .cli && !self.showAddSheet && !self.showHelpSheet && self.webError == nil
@@ -1007,6 +1136,8 @@ struct ContentView: View {
         HeatmapWindowManager.shared.bindKeyNav(keyNav)
         // v2.99：个股基本面窗口 Esc 关闭（原生独立 window，绑定一次即可）。
         FundamentalsWindowManager.shared.bindKeyNav(keyNav)
+        // v3.49：个股笔记窗口 Esc 关闭且不拦截文字输入（原生独立 window）。
+        StockNotesWindowManager.shared.bindKeyNav(keyNav)
         keyNav.install()
     }
 
@@ -1023,6 +1154,7 @@ struct ContentView: View {
                 helpRow("N", "切换市场新闻工作区")
                 helpRow("M", "按高亮自选股市场打开热力图")
                 helpRow("S", "打开当前个股基本面窗口")
+                helpRow("R", "刷新实时行情（等价控制栏刷新按钮）")
                 helpRow("Space", "打开当前高亮自选股的基本面（CLI 命令行与输入框内仍为普通空格）")
                 helpRow("Z / X / 0", "图表放大 / 缩小 / 复位")
                 helpRow("[ / ]", "激活自选股 / K 线区域")
@@ -1202,6 +1334,22 @@ struct ContentView: View {
                             showCrosshair = false
                         }
                     }
+                    // v3.43：K 线区右键菜单——前复权/后复权/除权三档，当前档打勾。
+                    // 与自选行一致用 SwiftUI contextMenu（非 NSMenu.popUp 模态循环，
+                    // 不会吞掉方向键监听）。切档触发 Python 工具重建数据后自动 reload。
+                    .contextMenu {
+                        Section {
+                            ForEach(KlineAdjustMode.allCases) { m in
+                                Button {
+                                    applyKlineMode(m)
+                                } label: {
+                                    Label(m.title, systemImage: m.icon)
+                                }
+                            }
+                        } header: {
+                            Text("复权方式 · 当前：\(klineMode.title)")
+                        }
+                    }
                 }
 
                 Divider()
@@ -1303,6 +1451,25 @@ struct ContentView: View {
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(workTheme.tertiary.opacity(0.18)))
                 .help("当前可见 K 线根数（滚轮或 Z/X 缩放）")
+
+                // v3.43：复权档位标签（点击循环切换 / 图表区右键可选三档）
+                Button {
+                    cycleKlineMode()
+                } label: {
+                    HStack(spacing: 3) {
+                        if klineModeBusy {
+                            ProgressView().controlSize(.mini).frame(width: 9, height: 9)
+                        }
+                        Text(klineMode == .qfq ? "前复权" : klineMode == .hfq ? "后复权" : "除权")
+                            .font(Typo.micro.monoFont())
+                            .foregroundStyle(klineMode == .qfq ? workTheme.secondary : Color.accentColor)
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(
+                    (klineMode == .qfq ? workTheme.tertiary : Color.accentColor).opacity(0.18)))
+                .help("K 线复权档位：\(klineMode.title)（点击切换 / 图表右键选三档）\n\(klineMode.detail)")
             }
 
             Button {
@@ -1364,13 +1531,36 @@ struct ContentView: View {
     /// 数值一律等宽，避免行情跳动时左右抖动。
     private func quoteHeader(_ q: Quote, synthetic: Bool, asOf: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(q.name)
-                    .font(Typo.title.font())
-                    .lineLimit(1)
-                if synthetic {
-                    Text("离线快照 · \(asOf)")
-                        .font(Typo.micro.font()).foregroundStyle(.orange)
+            // v3.49：K 线区域左上角、股票名称左上方的笔记本图标（与右键「笔记」同源入口）
+            HStack(alignment: .top, spacing: 6) {
+                Button {
+                    let display = q.name.isEmpty ? selected.uppercased() : q.name
+                    StockNotesWindowManager.shared.open(code: selected, name: display)
+                } label: {
+                    Image(systemName: "note.text")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(hasCurrentNote ? Color.accentColor : workTheme.tertiary)
+                        .overlay(alignment: .topTrailing) {
+                            if hasCurrentNote {
+                                Circle().fill(Color.accentColor)
+                                    .frame(width: 4, height: 4)
+                                    .offset(x: 2, y: -2)
+                            }
+                        }
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .help(hasCurrentNote
+                      ? "查看/编辑 \(selected.uppercased()) 笔记（已有笔记）"
+                      : "为 \(selected.uppercased()) 添加笔记")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(q.name)
+                        .font(Typo.title.font())
+                        .lineLimit(1)
+                    if synthetic {
+                        Text("离线快照 · \(asOf)")
+                            .font(Typo.micro.font()).foregroundStyle(.orange)
+                    }
                 }
             }
 

@@ -27,6 +27,17 @@ python3 bridge/sync_watchlist.py                     # report missing data
 python3 bridge/data_quality.py                       # inspect bridge consistency
 ```
 
+## K-line adjustment modes
+
+`kline_mode_tool.py` switches the global adjustment mode stored in `bridge/.kline_mode`:
+
+```bash
+python3 bridge/kline_mode_tool.py --mode hfq --codes usnvda
+python3 bridge/kline_mode_tool.py --mode qfq --offline-only
+```
+
+Modes map to Eastmoney `fqt` values: `qfq` → 1, `hfq` → 2, `raw` → 0. Per-mode K-line caches live under `bridge/kline_cache/<mode>/`. Every bridge rebuild calls `align_kline_mode_to_raw()` to keep raw K-lines consistent with the active mode, so a concurrent refresh cannot mix modes across layers. `bridge/notes/` holds user notes and `bridge/.kline_mode` holds the active mode; both are local runtime state and ignored by Git.
+
 ## Reliability notes
 
 - Raw writes are atomic to avoid readers seeing a partially written file.

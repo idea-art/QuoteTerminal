@@ -111,6 +111,27 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 SNAPSHOT_URL = "https://qt.gtimg.cn/q={codes}"
 KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{limit},qfq"
 MINUTE_URL = "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}"
+# v3.42：腾讯 fqkline 的 qfq 参数只对 A 股真正生效；美股/港股返回的是不复权 day，
+# 导致 NVDA 2024-06 拆股处出现 10 倍假跌崖。东财 push2his fqt=1（前复权）实测连续，
+# 且 beg=0&lmt=100000 可一次拉全历史（NVDA 1999-2026 共 7012 根）。
+# 注意：精简 UA（无 Referer）会被东财 RemoteDisconnected，必须带完整 UA + Referer。
+EM_KLINE_HOSTS = ("push2his.eastmoney.com", "33.push2his.eastmoney.com",
+                  "63.push2his.eastmoney.com")
+# v3.43：fqt 参数化（0=不复权/除权, 1=前复权, 2=后复权），由档位状态驱动。
+EM_KLINE_PATH = ("/api/qt/stock/kline/get?secid={secid}&klt=101&fqt={fqt}"
+                 "&end=20500101&lmt={limit}"
+                 "&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
+                 "&ut=f057cbcbce2a86e2866ab8877db1d059")
+# v3.43：K 线复权档位（全局）。qfq=前复权(默认) / hfq=后复权 / raw=除权不复权。
+# 档位状态存独立文件（不放 bridge.json），因为 full 轮重建会覆盖 bridge，但不会碰它。
+KLINE_MODES = ("qfq", "hfq", "raw")
+DEFAULT_KLINE_MODE = "qfq"
+MODE_TO_FQT = {"qfq": 1, "hfq": 2, "raw": 0}
+KLINE_MODE_FILE = HERE / ".kline_mode"        # 单行文本：qfq / hfq / raw
+KLINE_CACHE_DIR = HERE / "kline_cache"         # kline_cache/{mode}/{code}.json
+EM_UA = {"User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"),
+         "Referer": "https://quote.eastmoney.com"}
 # v3.40：腾讯 ifzq 分时端点 2026-12 起被自家 WAF 拦截（HTTP 501，跳转 waf.tencent.com），
 # 分时长期停在开盘最初几分钟。东财 trends2 当日分时实测可用（A股/港股/美股均通），
 # 作为备源：腾讯失败或点数不足时自动接管。字段 f51..f58 = 时间,价,开,高,低,分钟量,分钟额,均价。
@@ -284,7 +305,10 @@ MINUTE_TTL_CLOSED = 300
 MINUTE_MIN_POINTS = 5           # 低于此点数视为无有效分时
 MINUTE_NO_DATA_MARK = HERE / "_minute_no_data.json"
 MINUTE_BACKOFF_BASE = 300       # 首次退避 5 分钟
-MINUTE_BACKOFF_MAX = 1800       # 封顶 30 分钟（每天最多约十余次探测，接口恢复能自动收敛）
+# v3.41：封顶从 30 分钟降到 5 分钟。原值会让"偶发抓不到的热门股"（如 hk00700
+# 连吃几次东财断连）长时间停在旧分时；5 分钟既能抑制空转，又保证接口恢复后
+# 快速自愈（实测东财断连是分钟级抖动，不是持续不可用）。
+MINUTE_BACKOFF_MAX = 300        # 封顶 5 分钟
 
 # v2.64 标的级无数据退避（K线 / 报价）：
 # 部分大宗标的（cmautd / cmau9999）在所有数据源都查不到 K线，cmdxy 报价接口恒失败。
@@ -393,19 +417,31 @@ def fnum(x, default=0.0):
         return default
 
 
+# v3.48：港股字母指数在腾讯接口是大小写敏感的——hkHSCEI 正常返回、hkhscei 返回
+# v_pv_none_match。sanitize_codes() 统一小写化后必须在这里把指数码规范回标准大小写。
+HK_INDEX_SYMBOLS = ("HSI", "HSCEI", "HSTECH", "HSCCI", "HSAHP")
+
+
 def canonical_code(code):
     """接口要求美股 ticker 大写（usAAPL）；应用里存的是小写 usaapl。
     裸 ticker（如 ANT / aapl）补 us 前缀，避免直接输入代码时请求无市场前缀而返回空。
     注意：带市场前缀的代码（如 hkHSCEI 国企指数、hk00700）不得误补 us——
-    否则 hkHSCEI→usHKHSCEI 返回空，导致该标的报价永久停留旧值。"""
+    否则 hkHSCEI→usHKHSCEI 返回空，导致该标的报价永久停留旧值。
+    v3.48：港股字母指数还需还原标准大写，否则 sanitize_codes 的小写化会让腾讯返回空，
+    国企指数报价自 11-27 起永久停更（实测 hkhscei → v_pv_none_match）。"""
     low = code.lower()
     # 大宗内部码（cm…）由 fetch_bulk_quotes 按目录 source 分派，不走此处。
     if is_bulk(code):
         return BULK_CATALOG.get(low, {}).get("symbol", code)
     if low.startswith("us") and len(code) > 2:
         return "us" + code[2:].upper()
-    # 已有明确市场前缀（沪深港/北交所/指数）的代码原样返回，不当作裸 ticker
+    # 已有明确市场前缀（沪深港/北交所/指数）的代码原样返回，不当作裸 ticker。
+    # 港股字母指数例外：还原标准大写；纯数字代码（hk00700）不受影响。
     if low.startswith(("hk", "sh", "sz", "bj")):
+        if low.startswith("hk"):
+            suffix = code[2:].upper()
+            if suffix in HK_INDEX_SYMBOLS:
+                return "hk" + suffix
         return code
     # v3.18：仅 ASCII 字母才算裸美股 ticker。中文 `isalpha()` 也为 True，
     # 曾把「小鹏」变成「us小鹏」写进 URL → ASCII 编码异常整轮停更。
@@ -440,7 +476,7 @@ def parse_snapshot(code, v):
     amount = fnum(at(37))
     if code[:2] in ("sh", "sz") and 0 < amount < 1e7:
         amount *= 10000
-    return {
+    snap = {
         "code": code,
         "name": at(1),
         "price": price,
@@ -458,6 +494,20 @@ def parse_snapshot(code, v):
         "market_cap": fnum(at(45)),
         "time": norm_time(at(30)),
     }
+    # v3.46：集合竞价期间腾讯对沪深港返回「虚拟撮合价」——price 偏离 prev_close，
+    # 但 open/high/low 全为 0（尚未正式开盘）。该价不是成交价，且 full 轮会把它
+    # 写进 payload/bridge.json 基线，污染数据源（实测网易 173.7 vs 真实开盘 165.5）。
+    # 判据：仅沪深港 + 开高低全 0 + price≠prev 时回退到昨收；停牌股 price==prev 不受影响；
+    # 美股盘前返回的是上一交易日完整 snapshot（open>0），同样不受影响。
+    if (code[:2] in ("hk", "sh", "sz", "bj")
+            and snap["open"] == 0 and snap["high"] == 0 and snap["low"] == 0
+            and prev > 0 and abs(price - prev) > 1e-9):
+        snap["price"] = prev
+        snap["change"] = 0.0
+        snap["change_percent"] = 0.0
+        snap["volume"] = 0
+        snap["amount"] = 0.0
+    return snap
 
 
 def _bulk_quote(code, name, price, prev, change, pct, high=0.0, low=0.0,
@@ -663,9 +713,15 @@ def fetch_bulk_quotes(codes):
 
 
 def fetch_quotes(codes):
-    codes, rejected = sanitize_codes(codes)  # v3.18：最后一道 ASCII 闸门（含 --codes 路径）
+    # v3.48：保留原始大小写。sanitize_codes 会把 hkHSCEI 规范化为 hkhscei，
+    # 但腾讯指数码大小写敏感、App 查询又用原始大小写，两头都得对齐。
+    raw_codes = [str(c).strip() for c in (codes or [])]
+    codes, rejected = sanitize_codes(raw_codes)  # v3.18：最后一道 ASCII 闸门（含 --codes 路径）
     if rejected:
         print(f"  ! 拒绝非法代码 {rejected[:6]}（非 ASCII 会破坏行情 URL）", file=sys.stderr)
+    original_by_lower = {}
+    for rc in raw_codes:
+        original_by_lower.setdefault(rc.lower(), rc)
     # 大宗标的按 source 分组走各自接口，其余走腾讯标准快照。
     bulk_codes = [c for c in codes if is_bulk(c)]
     bulk_q = fetch_bulk_quotes(bulk_codes) if bulk_codes else {}
@@ -674,9 +730,12 @@ def fetch_quotes(codes):
         return bulk_q
     api_codes = [canonical_code(c) for c in codes]
     txt = http_get(SNAPSHOT_URL.format(codes=",".join(api_codes)), decode="gbk")
-    # 接口返回的代码大小写可能与应用存储不一致（如请求 usaapl、返回 usAAPL）。
-    # 建立大小写无关映射，把结果 key 统一回请求时的原始代码，保证 App 能查到。
-    alias = {c.lower(): c for c in codes}
+    # 接口返回的代码大小写可能与应用存储不一致（如请求 usaapl、返回 usAAPL；
+    # 请求 hkhscei、返回 hkHSCEI）。用「规范化后的接口码小写 → 原始应用码」映射，
+    # 把结果 key 还原为 watchlist 中的写法，保证 App 能查到（v3.48 修复国企指数停更）。
+    alias = {}
+    for sanitized, api in zip(codes, api_codes):
+        alias[api.lower()] = original_by_lower.get(sanitized, sanitized)
     quotes = {}
     for line in txt.strip().split("\n"):
         m = re.match(r'v_([^=]+)="([^"]*)"', line.strip())
@@ -712,11 +771,159 @@ def _kline_quality(nodes, code, source):
     return clean, action
 
 
-def fetch_kline(code, limit=KLINE_LIMIT, force=False):
-    """标的级无数据退避闸门（v2.64）。
-    连续 NO_DATA_FAIL_LIMIT 次"全链耗尽仍无数据"后进入退避，窗口内零请求直接跳过；
-    成功即清零，跨日重置给新交易日一次机会。force=True 仅供用户主动增删自选时
-    绕过退避试一次；启动全量补齐走 fill_missing（不传 force），因此同样受保护。"""
+# v3.43：K 线复权档位状态 + 每档缓存。
+def get_kline_mode():
+    """读取当前全局复权档位；非法/缺失一律回退 qfq（前复权，业界默认）。"""
+    try:
+        s = KLINE_MODE_FILE.read_text(encoding="utf-8").strip().lower()
+        return s if s in KLINE_MODES else DEFAULT_KLINE_MODE
+    except Exception:
+        return DEFAULT_KLINE_MODE
+
+
+def set_kline_mode(mode):
+    """写入全局复权档位。返回实际生效的档位（非法输入回退 qfq）。"""
+    mode = str(mode).strip().lower()
+    if mode not in KLINE_MODES:
+        mode = DEFAULT_KLINE_MODE
+    tmp = KLINE_MODE_FILE.with_suffix(".tmp")
+    tmp.write_text(mode, encoding="utf-8")
+    tmp.replace(KLINE_MODE_FILE)
+    return mode
+
+
+def _kline_cache_file(mode, code):
+    return KLINE_CACHE_DIR / mode / (str(code).lower() + ".json")
+
+
+def load_kline_cache(mode, code):
+    """命中缓存返回 nodes 列表（至少 5 根），否则 None。"""
+    p = _kline_cache_file(mode, code)
+    try:
+        obj = json.loads(p.read_text(encoding="utf-8"))
+        nodes = obj.get("nodes") or []
+        return nodes if len(nodes) >= 5 else None
+    except Exception:
+        return None
+
+
+def save_kline_cache(mode, code, nodes, source=""):
+    """把一档 K 线写入缓存（原子写），带抓取时间和来源便于诊断。"""
+    p = _kline_cache_file(mode, code)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    obj = {"mode": mode, "code": code, "source": source,
+           "saved_at": datetime.now(timezone(timedelta(hours=8))).isoformat(),
+           "nodes": nodes}
+    atomic_write_json(p, obj)
+
+
+# v3.42：已知美股拆股事件表（生效日 → 前复权比例）。腾讯/qfq 对美股返回不复权
+# day，NVDA 2024-06 拆股处出现 10 倍假跌崖。此表用于零误判地本地前复权兜底，
+# 东财 fqt=1 主源成功时数据已连续，函数会自动跳过（检测不到断崖）。
+# v3.43：补全 AAPL（2020-08-31 1拆4）与常见美股，供 hfq/raw 档本地换算与兜底。
+KNOWN_SPLITS = {
+    "usnvda": [("2024-06-10", 10)],   # 1拆10，2024-06-07 收盘后生效
+    "usaapl": [("2020-08-31", 4), ("2014-06-09", 7)],  # 1拆4 / 1拆7
+    "ustsla": [("2022-08-25", 3), ("2020-08-31", 5)],
+    "usamzn": [("2022-06-06", 20)],
+    "usgoogl": [("2022-07-18", 20)],
+}
+
+
+def apply_split_adjustment(nodes, code, mode="qfq"):
+    """把不复权(raw)序列按已知拆股事件换算到目标档位（东财不可用时的本地兜底）。
+      - qfq 前复权：生效日前的 OHLC÷N、volume×N（以最新价为基准）
+      - hfq 后复权：生效日及之后的 OHLC×N、volume÷N（以最早价为基准）
+      - raw 除权：原样返回，不做调整
+    只在检测到断崖（前一日收盘 / 当日开盘 ≈ N，容差 25%）时换算；
+    东财已复权数据无此断崖，自动跳过，避免重复调整。返回 (nodes, adjusted)。
+    """
+    if mode not in KLINE_MODES or mode == "raw" or not nodes:
+        return nodes, False
+    events = KNOWN_SPLITS.get(str(code).lower())
+    if not events:
+        return nodes, False
+    out = [dict(n) for n in nodes]
+    adjusted = False
+    for eff_date, ratio in events:
+        idx = next((i for i, n in enumerate(out) if n.get("date", "") >= eff_date), None)
+        if idx is None or idx == 0:
+            continue
+        prev, cur = out[idx - 1], out[idx]
+        prev_close, cur_open = fnum(prev.get("close") or prev.get("last")), fnum(cur.get("open"))
+        if cur_open <= 0 or not (ratio * 0.75 <= prev_close / cur_open <= ratio * 1.25):
+            continue  # 无断崖：输入已是复权数据，跳过
+        target = out[:idx] if mode == "qfq" else out[idx:]
+        for n in target:
+            for k in ("open", "close", "last", "high", "low"):
+                if k in n and isinstance(n[k], (int, float)):
+                    n[k] = round(n[k] / ratio, 4) if mode == "qfq" else round(n[k] * ratio, 4)
+            if "volume" in n and isinstance(n["volume"], (int, float)):
+                n["volume"] = int(n["volume"] * ratio) if mode == "qfq" else int(n["volume"] / ratio)
+        adjusted = True
+    if adjusted:
+        _obs_log("kline.split_adjusted", code=code, events=len(events), mode=mode)
+    return out, adjusted
+
+
+def convert_kline_mode(nodes, code, from_mode, to_mode):
+    """档位互转（经 raw 中转，纯本地、零网络）。东财不可用时的切档兜底。
+
+    仅在有已知拆股事件的标的上生效：按事件表把 from_mode 反算成 raw，
+    再正算到 to_mode。无拆股事件的标的三档本就相同，原样返回。
+    数学复权不含现金分红，与东财精确 fqt 可能有 <1% 偏差，但断崖口径一致。
+    """
+    if from_mode == to_mode or not nodes:
+        return nodes, False
+    events = KNOWN_SPLITS.get(str(code).lower())
+    if not events or from_mode not in KLINE_MODES or to_mode not in KLINE_MODES:
+        return nodes, False
+
+    def factor(mode, date):
+        """某日期的价格在某档相对 raw 的倍率（volume 为其倒数）。"""
+        if mode == "raw":
+            return 1.0
+        f = 1.0
+        for eff_date, n in events:
+            before = bool(date) and date < eff_date
+            if mode == "qfq" and before:
+                f /= n          # 前复权：事件前的历史价 ÷N
+            elif mode == "hfq" and not before:
+                f *= n          # 后复权：事件及之后的价 ×N
+        return f
+
+    out = []
+    for n in nodes:
+        x = dict(n)
+        date = str(x.get("date", ""))
+        f_from, f_to = factor(from_mode, date), factor(to_mode, date)
+        ratio = f_to / f_from if f_from else 1.0
+        if abs(ratio - 1.0) >= 1e-9:
+            for k in ("open", "close", "last", "high", "low"):
+                if k in x and isinstance(x[k], (int, float)):
+                    x[k] = round(x[k] * ratio, 4)
+            if "volume" in x and isinstance(x["volume"], (int, float)) and ratio > 0:
+                x["volume"] = int(x["volume"] / ratio)
+        out.append(x)
+    _obs_log("kline.mode_converted", code=code, from_mode=from_mode, to_mode=to_mode)
+    return out, True
+
+
+def fetch_kline(code, limit=KLINE_LIMIT, force=False, mode=None):
+    """标的级无数据退避闸门（v2.64）+ v3.43 三档复权。
+
+    档位来源：显式 mode 参数 > 全局 .kline_mode 文件（默认 qfq）。
+    流程：命中该档缓存 → 零网络直接返回；否则按档位抓东财（腾讯兜底+本地换算），
+    成功后写该档缓存。切档脚本与 full 轮都走这里，因此不会互相覆盖。
+    force=True 仅供用户主动切档/增删自选时绕过退避试一次。
+    """
+    mode = (mode or get_kline_mode())
+    if mode not in KLINE_MODES:
+        mode = DEFAULT_KLINE_MODE
+    # 缓存优先：切档后每档数据常驻本地，常规刷新与切档都不再打网络。
+    cached = load_kline_cache(mode, code)
+    if cached is not None:
+        return cached[-limit:] if limit and len(cached) > limit else cached
     marks = _load_no_data_marks(KLINE_NO_DATA_MARK)
     now_ts = time.time()
     today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d")
@@ -725,14 +932,19 @@ def fetch_kline(code, limit=KLINE_LIMIT, force=False):
         _obs_log("kline.no_data_breaker", level="warn", code=code,
                  skipped=True, fails=fails)
         return []
-    nodes = _fetch_kline_impl(code, limit)
+    # v3.43：常规抓取按档位走东财（通过 _fetch_kline_impl 的 mode 参数）。
+    nodes = _fetch_kline_impl(code, limit, mode=mode)
+    # 腾讯兜底返回的美股不复权数据在此本地换算到目标档；东财已复权则不触发。
+    if nodes:
+        nodes, _ = apply_split_adjustment(nodes, code, mode=mode)
+        save_kline_cache(mode, code, nodes, source="fetch")
     marks, changed = _update_no_data_mark(code, marks, bool(nodes), now_ts, today)
     if changed:
         atomic_write_json(KLINE_NO_DATA_MARK, marks)
     return nodes
 
 
-def _fetch_kline_impl(code, limit=KLINE_LIMIT):
+def _fetch_kline_impl(code, limit=KLINE_LIMIT, mode="qfq"):
     t0 = time.time()
     # 大宗标的 K线故障转移链（v2.51）：
     #  1) TradingView 公开 WebSocket（主源，symbol 覆盖最全）；
@@ -804,6 +1016,14 @@ def _fetch_kline_impl(code, limit=KLINE_LIMIT):
     # 美股 K线需带交易所后缀（.OQ 纳斯达克 / .N 纽交所），否则只返回零星数据。
     candidates = [canonical_code(code)]
     if candidates[0].lower().startswith("us"):
+        # v3.42/43：东财 fqt 三档为主源（腾讯 qfq 对美股无效，拆股处假跌崖）。
+        # 失败/冷门标的（INTC/LVMUY 等）自动回退腾讯，保证覆盖不退化。
+        em_nodes = em_kline(code, mode=mode, limit=limit)
+        if em_nodes:
+            _obs_log("kline.source", code=code, source="eastmoney:" + str(MODE_TO_FQT[mode]),
+                     ok=True, bars=len(em_nodes), latency_ms=int((time.time() - t0) * 1000),
+                     quality_action="primary")
+            return em_nodes
         base = candidates[0]
         candidates = [base + ".OQ", base + ".N", base]
     rows = []
@@ -829,6 +1049,64 @@ def _fetch_kline_impl(code, limit=KLINE_LIMIT):
              bars=len(nodes), latency_ms=int((time.time() - t0) * 1000),
              quality_action=action)
     return nodes
+
+
+def _kline_secids(code):
+    """内部代码 → 东财 K线 secid 候选列表（A/H/US 全覆盖，失败可轮换）。"""
+    canon = canonical_code(code)
+    low = canon.lower()
+    if low.startswith("us") and canon[2:].isascii() and canon[2:].isalnum():
+        return ["105." + canon[2:].upper(), "106." + canon[2:].upper()]
+    secid = minute_secid(canon)   # sh→1 / sz→0 / hk→116
+    return [secid] if secid else []
+
+
+def em_kline(code, mode="qfq", limit=KLINE_LIMIT):
+    """东财 push2his 通用复权 K 线源：mode → fqt（qfq=1/hfq=2/raw=0）。
+
+    腾讯 fqkline 的 qfq 参数只对 A 股生效；美股/港股返回不复权 day，拆股处
+    出现假跌崖（NVDA 10倍 / AAPL 4倍）。东财 fqt 三档实测均连续正确。
+    A 股腾讯已有真 qfq，但为统一三档语义，切档时 A/H/US 都走东财。
+    返回与 _fetch_kline_impl 相同结构的 nodes；失败或点数不足返回 []，由调用方兜底。
+    """
+    if mode not in KLINE_MODES:
+        mode = DEFAULT_KLINE_MODE
+    fqt = MODE_TO_FQT[mode]
+    tag = "eastmoney:fqt" + str(fqt)
+    for secid in _kline_secids(code):
+        for host in EM_KLINE_HOSTS:
+            try:
+                req = urllib.request.Request(
+                    "https://" + host + EM_KLINE_PATH.format(secid=secid, fqt=fqt, limit=limit),
+                    headers=EM_UA)
+                body = urllib.request.urlopen(req, timeout=18).read().decode("utf-8", "ignore")
+                klines = ((json.loads(body).get("data") or {}).get("klines") or [])
+                nodes = []
+                for line in klines:
+                    p = str(line).split(",")
+                    if len(p) < 6 or not re.match(r"^\d{4}-\d{2}-\d{2}$", p[0]):
+                        continue
+                    # 东财字段序: 日期,开,收,高,低,量
+                    nodes.append({"date": p[0], "open": fnum(p[1]), "last": fnum(p[2]),
+                                  "high": fnum(p[3]), "low": fnum(p[4]), "volume": fnum(p[5])})
+                if len(nodes) >= 5:
+                    nodes, action = _kline_quality(nodes, code, tag)
+                    if nodes:
+                        _obs_log("kline.source", code=code, source=tag, ok=True,
+                                 secid=secid, mode=mode, bars=len(nodes), quality_action=action)
+                        return nodes[-limit:] if limit and len(nodes) > limit else nodes
+            except Exception as e:
+                _obs_log("kline.source", level="warn", code=code, source=tag,
+                         ok=False, secid=secid, host=host, reason=str(e)[:120])
+                # 东财对短时间连续请求会做 IP 级限流（实测连发 6 次后需 ~60s 恢复），
+                # 域名间加轻微延迟，避免单标的一次调用就把 IP 打进冷却。
+                time.sleep(0.4)
+    return []
+
+
+def em_us_kline(code, limit=KLINE_LIMIT):
+    """兼容封装：v3.42 旧调用（西方复权 qfq）。新代码请用 em_kline(code, mode)。"""
+    return em_kline(code, mode="qfq", limit=limit)
 
 
 def minute_secid(code):
@@ -871,44 +1149,46 @@ def fetch_minute(code):
     # 大宗标的（逆回购/外汇/期货/指数）无对应分时接口，直接跳过。
     if is_bulk(code):
         return {}
-    lines, date, source = [], "", "tencent"
+    lines, date, source = [], "", ""
 
-    # 主源：腾讯 ifzq
-    api_code = canonical_code(code)
-    try:
-        obj = json.loads(http_get(MINUTE_URL.format(code=api_code)))
-        d = (obj.get("data") or {}).get(api_code) or {}
-        payload = d.get("data") or {}
-        lines = payload.get("data") or []
-        date = payload.get("date", "")
-    except Exception as e:
-        _obs_log("minute.source", level="warn", code=code, source="tencent",
-                 ok=False, reason=str(e)[:120])
-        lines = []
+    # v3.41：东财 trends2 提升为主源。腾讯 ifzq 自 2026-12 起恒 501（WAF），
+    # 旧实现每只标的都先打 3 次必然失败的腾讯请求（http_get retries=2），
+    # 30+ 只分时全走这条路 → 一轮被拖到 ~80s，且挤占东财连接导致间歇断连。
+    # 现在先走东财拿到足够点即返回；腾讯仅在东财全失败时兜底（此时 501 才付出成本）。
+    secid = minute_secid(code)
+    if secid:
+        for host in EM_MINUTE_HOSTS:
+            try:
+                url = "https://" + host + EM_MINUTE_PATH.format(secid=secid)
+                obj = json.loads(http_get(url))
+                node = obj.get("data") or {}
+                em_lines = em_trends_to_lines(node.get("trends") or [])
+                if len(em_lines) >= MINUTE_MIN_POINTS:
+                    lines, source = em_lines, "eastmoney:" + host.split(".")[0]
+                    # 东财每行自带日期，取首行；raw date 供跨日新鲜度判断。
+                    first = str((node.get("trends") or [""])[0])
+                    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", first)
+                    date = (m.group(1) + m.group(2) + m.group(3)) if m else ""
+                    break
+            except Exception as e:
+                _obs_log("minute.source", level="warn", code=code,
+                         source="eastmoney:" + host.split(".")[0], ok=False,
+                         reason=str(e)[:120])
 
-    # v3.40：腾讯 501 / 空数据 / 点数不足 → 东财 trends2 备源。
-    # 只在备源点数更多时接管，避免把已有较长序列反向缩短（退避逻辑依赖点数）。
+    # 备源：腾讯 ifzq。仅在东财未拿到有效序列时才尝试，避免恒 501 拖慢主链路。
     if len(lines) < MINUTE_MIN_POINTS:
-        secid = minute_secid(code)
-        if secid:
-            # 东财单域名会间歇性 RemoteDisconnected；轮换域名直到拿到更多点。
-            for host in EM_MINUTE_HOSTS:
-                try:
-                    url = "https://" + host + EM_MINUTE_PATH.format(secid=secid)
-                    obj = json.loads(http_get(url))
-                    node = obj.get("data") or {}
-                    em_lines = em_trends_to_lines(node.get("trends") or [])
-                    if len(em_lines) > len(lines):
-                        lines, source = em_lines, "eastmoney:" + host.split(".")[0]
-                        # 东财每行自带日期，取首行；raw date 供跨日新鲜度判断。
-                        first = str((node.get("trends") or [""])[0])
-                        m = re.search(r"(\d{4})-(\d{2})-(\d{2})", first)
-                        date = (m.group(1) + m.group(2) + m.group(3)) if m else ""
-                        break
-                except Exception as e:
-                    _obs_log("minute.source", level="warn", code=code,
-                             source="eastmoney:" + host.split(".")[0], ok=False,
-                             reason=str(e)[:120])
+        api_code = canonical_code(code)
+        try:
+            obj = json.loads(http_get(MINUTE_URL.format(code=api_code)))
+            d = (obj.get("data") or {}).get(api_code) or {}
+            payload = d.get("data") or {}
+            tl = payload.get("data") or []
+            if len(tl) > len(lines):
+                lines, source = tl, "tencent"
+                date = payload.get("date", "") or date
+        except Exception as e:
+            _obs_log("minute.source", level="warn", code=code, source="tencent",
+                     ok=False, reason=str(e)[:120])
 
     if lines:
         _obs_log("minute.source", code=code, source=source, ok=True, points=len(lines))
@@ -1037,7 +1317,43 @@ def write_raw(code, fields):
     atomic_write_json(p, rec)
 
 
+def align_kline_mode_to_raw(verbose=False):
+    """v3.45：重建前把 mcp_raw 的 K线口径对齐到 .kline_mode（零网络）。
+
+    切档工具与常驻刷新进程都会各自 rebuild_bridge()：若刷新进程的 ingest 在切档
+    之前读入了旧 payload.json，之后写回就会把新档位整体覆盖——表现就是「切换后
+    看不到变化、拆股断崖依旧」。这里在每次重建入口用三档缓存纠正 mcp_raw，
+    使任何一次重建都自动自愈，且档位一致时几乎零开销（只读一个小 JSON）。
+    """
+    mode = get_kline_mode()
+    try:
+        codes = sorted(_bridge_meta()[0].keys())
+    except Exception:
+        return 0
+    changed = 0
+    for code in codes:
+        p = RAW_DIR / (code + ".json")
+        if not p.exists():
+            continue
+        try:
+            rec = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if rec.get("kline_mode") == mode:
+            continue                       # 已对齐：跳过
+        nodes = load_kline_cache(mode, code)
+        if nodes and len(nodes) >= 5:
+            write_raw(code, {"kline": {"nodes": nodes}, "kline_mode": mode})
+            changed += 1
+        # 无目标档缓存时不猜测、不打标：等缓存到位后下一轮自然对齐。
+    if verbose and changed:
+        print(f"  · kline mode aligned → {mode} ({changed} codes)")
+    return changed
+
+
 def rebuild_bridge():
+    # v3.45：先按全局档位纠正 mcp_raw，避免并发 full 轮用旧快照覆盖切档结果。
+    align_kline_mode_to_raw(verbose=True)
     # ingest 写基础 klines → supplementary 补成交额/港股通持仓(带6h TTL) → build 生成 bridge。
     # 补充脚本内置缓存，未过期时秒级复用，不会在每次结构变化时打接口。
     for script in ("ingest.py", "fetch_supplementary.py", "build_bridge.py"):
@@ -1448,6 +1764,23 @@ def _gap_stale_codes(codes, marks, force=False):
         print(f"  ! 日K缺口检测读取 SQLite 失败: {e}", file=sys.stderr)
         return []
 
+    # v3.46：raw/bridge 末根新鲜度。盘中合成只写 SQLite 尾根，会掩盖 mcp_raw/bridge.json
+    # 的长期断档（实测网易 SQLite 到 12-09，但 raw 断在 11-27）。取三源中「最陈旧」的
+    # 末根判陈旧，确保降级路径与数据源本身也会被自愈。无 K线标的（raw 空）不参与。
+    def _raw_last_date(code):
+        try:
+            p = RAW_DIR / f"{code}.json"
+            if not p.exists():
+                return None
+            nodes = (json.loads(p.read_text(encoding="utf-8")).get("kline") or {}).get("nodes") or []
+            dates = sorted(str(n.get("date", "")) for n in nodes if n.get("date"))
+            return dates[-1] if dates else None
+        except Exception:
+            return None
+
+    raw_last = {c: _raw_last_date(c) for c in codes}
+    bridge_klines, _ = _bridge_meta()
+
     local = datetime.now(timezone(timedelta(hours=8)))
     today = local.strftime("%Y-%m-%d")
     cutoff = (local - timedelta(days=14)).strftime("%Y-%m-%d")
@@ -1464,10 +1797,21 @@ def _gap_stale_codes(codes, marks, force=False):
         ds = sorted(d for d in dates_by_code.get(c, set()) if d)
         if not ds:
             continue
-        last = datetime.strptime(ds[-1], "%Y-%m-%d").replace(tzinfo=timezone(timedelta(hours=8)))
+        # 取 SQLite / mcp_raw / bridge.json 三源中最陈旧的末根：任一源长期断档都要重拉，
+        # 避免「App 读 SQLite 看着正常、raw 层却断档数周」的隐性腐化。
+        candidates = [ds[-1]]
+        if raw_last.get(c):
+            candidates.append(raw_last[c])
+        bnodes = bridge_klines.get(c) or []
+        if bnodes:
+            bd = sorted(str(n.get("date", "")) for n in bnodes if n.get("date"))
+            if bd:
+                candidates.append(bd[-1])
+        oldest = min(candidates)
+        last = datetime.strptime(oldest, "%Y-%m-%d").replace(tzinfo=timezone(timedelta(hours=8)))
         if (local - last).days > STALE_ABSOLUTE_DAYS:
             hit.append(c)
-            print(f"  · 日K陈旧 {c}: 末根 {ds[-1]} 距今 {(local - last).days} 天", flush=True)
+            print(f"  · 日K陈旧 {c}: 最旧末根 {oldest}（SQLite {ds[-1]} / raw {raw_last.get(c)}）距今 {(local - last).days} 天", flush=True)
 
     for group_codes in groups.values():
         if len(group_codes) < 3:

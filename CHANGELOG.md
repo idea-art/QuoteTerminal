@@ -2,6 +2,30 @@
 
 This file summarizes user-visible milestones. The full development log remains in the local working notes and is intentionally not published.
 
+## v1.1 — 2026-12-25
+
+Public release 1.1 (internal builds v3.41–v3.50) plus the optional browser edition.
+
+### Browser edition (`web/`)
+
+- Added a static browser app backed by a zero-dependency Python server: grouped watchlist with hover and focus overlays, candlestick chart with MA / RSI(14) / MACD(12,26,9) panes, intraday average-price chart, market heatmap, news reader, fundamentals window, CLI workspace, per-symbol notes, light/dark themes, and responsive phone layouts.
+- The server hosts the static files and proxies fundamentals under `/api/*` with a 12-hour cache, a bundled fallback cache, and a Tencent quote fallback for symbols that cannot be fetched directly; an A+H mirror resolves dual-listed symbols to the page that exists.
+- Notes open from the watchlist context menu or the notebook icon beside the chart title, save when the window closes, and show a highlighted icon after the symbol name. The editor has padding on all sides and soft-wraps long text.
+- Live status badge reports `实时` / `直连` / `延时` / `离线`, the quote poll runs every 5 seconds, and a refresh button forces an immediate reload.
+
+### macOS app
+
+- **v3.41** — Capped the minute-data retry backoff at 5 minutes (down from 30), so symbols throttled by Eastmoney recover quickly instead of staying on stale intraday data.
+- **v3.42** — Added US split adjustment: Eastmoney `push2his` with `fqt=1` becomes the primary source for full-history forward-adjusted K-lines, Tencent stays as fallback, and split markers normalize any series that still shows a split gap (for example NVDA's 10:1 split in June 2024).
+- **v3.43–v3.44** — Added a global K-line adjustment mode (`qfq` forward, `hfq` backward, `raw` unadjusted) driven by `bridge/kline_mode_tool.py` and `KlineAdjustMode`, with per-mode K-line caching. CLI symbol arguments now resolve Chinese names and aliases for symbols outside the watchlist through public search, then re-bind the resolved code to existing commands. Heatmap clicks always open an MSN Finance page with bounded retries and a disk cache instead of falling back to Tencent pages.
+- **v3.45** — Made adjustment switching effective across every layer: bridge rebuilds align raw K-lines to the active mode (self-healing), the adjustment tool covers all symbols and SQLite, and the app invalidates derived K-line caches when the mode changes. Added US heatmap deduplication so multiple share classes of one company (Alphabet, Berkshire, etc.) collapse into a single tile at the company's market cap instead of being counted several times.
+- **v3.46** — Fixed corrupted NetEase quotes caused by recording an opening-auction virtual price with zero OHLC; snapshots with zero open/high/low and a price away from the previous close now fall back to the previous close. K-line gap detection now inspects SQLite, raw, and bridge data together so intraday synthesis cannot hide a stale source.
+- **v3.47** — Added the `R` shortcut to refresh quotes, equivalent to the toolbar refresh button; `r` stays a normal character in text inputs and `Cmd+R` is left alone.
+- **v3.48** — Fixed stale quotes for Hong Kong letter indices such as `hkHSCEI` (Hang Seng China Enterprises Index): Tencent treats these codes case-sensitively, so canonical casing is restored and quote results are keyed back to the app's original case.
+- **A+H fundamentals mirror** — Fundamentals for dual-listed A+H companies (for example `hk09980`) now fall back to the primary listing's StockAnalysis statistics page by reading the Chinese name from Tencent quotes and matching the same company across listings. Snapshots keep the original code and record the primary code; the fundamentals window and "view page" links open the page that actually exists.
+- **v3.49–v3.50** — Added per-symbol plain-text notes: open from the watchlist context menu (**Notes**) or the notebook icon at the top-left of the chart title, auto-save on window close, reload on reopen, and delete when emptied. The editor wraps long text with padding on all sides. Watchlist rows with a note show a highlighted notebook icon after the name, including in the hover overlay.
+- Updated `CoreSmoke` and `test_data_resilience.py` assertions for the new menu items, adjustment modes, gap detection, auction filter, and index casing.
+
 ## v3.40 — 2026-12-02
 
 - Fixed the intraday (time-sharing) chart showing stale, partial data and a time axis that did not match the current session.

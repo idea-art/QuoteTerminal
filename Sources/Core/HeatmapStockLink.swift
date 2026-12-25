@@ -1,6 +1,6 @@
 import Foundation
 
-/// 热力图个股点击后的跳转链接：统一构造腾讯自选股（qqmac.gu.qq.com）个股页。
+/// 热力图代码 → 带市场前缀 symbol 的映射（v3.44 起点击统一走 MSN，腾讯 URL 仅作历史断言保留）。
 ///
 /// 腾讯自选股网页版路由：`https://qqmac.gu.qq.com/#/s/?id=<symbol>`
 /// symbol 规则与腾讯行情接口一致：

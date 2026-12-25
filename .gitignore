@@ -42,3 +42,12 @@ py_probe/
 *.swp
 *.tmp
 *.local
+
+# Web edition runtime caches
+web/.fund_cache/
+web/__pycache__/
+
+# Bridge runtime state (adjust mode, notes, K-line cache)
+bridge/kline_cache/
+bridge/.kline_mode
+bridge/notes/

@@ -23,7 +23,15 @@ Two AppKit details matter:
 
 Public endpoints are fetched by `bridge/fetch_live.py` into raw JSON. `ingest.py` normalizes fields (for example `last` to `close`, integer volumes), then `build_bridge.py` writes the snapshot consumed by the app. The app never authenticates and never keeps a long-lived network session.
 
-CLI fundamentals prefer the local StockAnalysis cache populated by the fundamentals window; when missing, they fall back to public Eastmoney or Nasdaq pages. Each result records its source and cache time.
+CLI fundamentals prefer the local StockAnalysis cache populated by the fundamentals window; when missing, they fall back to public Eastmoney or Nasdaq pages. Each result records its source and cache time. Dual-listed A+H symbols whose secondary listing is not indexed by StockAnalysis use `AHMirror`: the Chinese name comes from Tencent quotes, a public symbol search finds the same company on the other listing, and the snapshot keeps the original code while recording `primary` for the page that actually loaded.
+
+K-line adjustment is global state in `bridge/.kline_mode` (`qfq` / `hfq` / `raw`). `kline_mode_tool.py` rebuilds raw K-lines for the chosen mode, `align_kline_mode_to_raw()` in `fetch_live.py` keeps raw files aligned on every rebuild, and `DataStore.invalidateKlineCachesAndNotify()` drops derived caches in the app. US splits are additionally normalized by `apply_split_adjustment` so a split gap cannot survive a source that ignores adjustment.
+
+Notes are plain UTF-8 files in `bridge/notes/<code>.txt` (inside the bundle's `bridge/notes/` for the packaged app), read and written by `StockNotes`. The notes window is a plain `NSTextView` with soft wrapping and padding; closing the window persists the text and posts a notification that refreshes both the chart-title icon and watchlist row icons.
+
+## Web edition
+
+`web/` is a standalone browser client that shares the same interaction model. `app.js` owns the watchlist, chart, and context menu; `extra.js` implements the simulated desktop windows (CLI, fundamentals, news, heatmap, help, notes); `server.py` serves the static files and proxies fundamentals under `/api/*` with a disk cache so the browser never calls third-party pages directly. Notes live in `localStorage` per browser instead of `bridge/notes/`.
 
 ## Keyboard model
 

@@ -204,8 +204,10 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
     private func apply(snapshot: HeatmapSnapshot, source: String) {
         self.snapshot = snapshot
         emptyLabel.isHidden = true
-        // 数量已由 loader 按市场收敛（A600/HK400/US500）；这里生成 tiles + 行业聚类块
-        let stocks = Array(snapshot.stocks.prefix(HeatmapLoader.displayTop(market)))
+        // v3.45：旧磁盘缓存里可能仍存着 GOOGL/GOOG/GOOGM/GOOGN 等多类别股，
+        // 显示前统一归并，保证「一个公司一个市值」不依赖刷新是否成功。
+        let cleaned = HeatmapCompanyDeduper.dedupe(snapshot.stocks, market: market)
+        let stocks = Array(cleaned.prefix(HeatmapLoader.displayTop(market)))
         let detailed = Treemap.layoutDetailed(stocks, palette: palette, range: 10)
         self.tiles = detailed.tiles
         self.groups = detailed.groups
@@ -291,7 +293,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
             legendIcon.stringValue = "◉"
             legendIcon.textColor = .tertiaryLabelColor
             legendLabel.text = NSAttributedString(
-                string: "悬停色块查看个股详情并高亮所属行业 · 点击色块打开腾讯自选股",
+                string: "悬停色块查看个股详情并高亮所属行业 · 点击色块打开 MSN 财经个股页",
                 attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
                              .foregroundColor: NSColor.tertiaryLabelColor])
             return
@@ -323,25 +325,19 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func openStock(_ tile: HeatmapTile) {
-        // v2.46：复用自选股右键「MSN 财经」的同一入口——MsnFinanceLink.resolve 解析
-        // 个股 URL + ExternalWebWindowManager 开原生 WebView 窗口（同 URL 复用、最多 3 窗）。
-        // 热力图给的是纯代码（601318 / 00700 / AAPL），先转成 MSN 需要的带前缀 key。
+        // v3.44：三市场统一打开 MSN 财经。A 股与港股、美股走同一解析入口，
+        // autosuggest 偶发 429/503 由 MsnFinanceLink 内部重试 + 磁盘缓存兜底；
+        // 仍失败（如北交所无个股页）时也只跳 MSN 域内搜索页，绝不再降级腾讯自选股。
         let code = tile.stock.code
         let name = tile.stock.name.isEmpty ? code.uppercased() : tile.stock.name
         let msnKey = HeatmapStockLink.symbol(for: code, market: market)
         let windowTitle = "\(name) · MSN 财经"
-        let mkt = market
-        let useMSN = HeatmapStockLink.msnSupported(msnKey)
         Task {
-            let url = useMSN ? await MsnFinanceLink.resolve(code: msnKey) : nil
+            let resolved = await MsnFinanceLink.resolve(code: msnKey)
+            let url = resolved ?? MsnFinanceLink.fallbackURL(code: msnKey)
             await MainActor.run {
-                if let url {
-                    ExternalWebWindowManager.shared.open(url: url, title: windowTitle)
-                } else if let fallback = HeatmapStockLink.url(for: code, market: mkt) {
-                    // MSN 无覆盖（北交所 43/83/87/92）→ 降级腾讯自选股网页，
-                    // 避免点击色块毫无反应。
-                    NSWorkspace.shared.open(fallback)
-                }
+                guard let url else { return }
+                ExternalWebWindowManager.shared.open(url: url, title: windowTitle)
             }
         }
     }

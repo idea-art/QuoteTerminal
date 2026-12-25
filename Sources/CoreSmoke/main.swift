@@ -411,6 +411,25 @@ print("[\(minuteGeoOK ? "PASS" : "FAIL")] v3.40 分时时间轴/量纲 — "
     + "时间\(timeMapOK)/刻度\(marksOK)/均价\(unitOK) \(unitDetail)")
 if !minuteGeoOK { exit(6) }
 
+// 5c. v3.43 K线三档复权模型（纯函数，前置到 GPU 崩溃段之前）
+let modesOK = KlineAdjustMode.allCases.count == 3
+    && KlineAdjustMode.qfq.fqt == 1 && KlineAdjustMode.hfq.fqt == 2
+    && KlineAdjustMode.raw.fqt == 0
+    && KlineAdjustMode(rawValueSafely: "HFQ") == .hfq
+    && KlineAdjustMode(rawValueSafely: "bogus") == .qfq
+let _tmpModeDir = FileManager.default.temporaryDirectory
+    .appendingPathComponent("qt_kline_mode_test_\(UUID().uuidString)", isDirectory: true)
+try? FileManager.default.createDirectory(at: _tmpModeDir, withIntermediateDirectories: true)
+let _modeFile = _tmpModeDir.appendingPathComponent(".kline_mode")
+let modeStoreOK = KlineAdjustStore.read(fileURL: _modeFile) == .qfq
+    && KlineAdjustStore.write(.hfq, to: _modeFile)
+    && KlineAdjustStore.read(fileURL: _modeFile) == .hfq
+try? FileManager.default.removeItem(at: _tmpModeDir)
+let klineModeOK = modesOK && modeStoreOK
+print("[\(klineModeOK ? "PASS" : "FAIL")] v3.43 三档复权模型 — "
+    + "枚举\(modesOK)/文件读写\(modeStoreOK)")
+if !klineModeOK { exit(7) }
+
 
 // 3.6 双通道轻量补丁校验：live.json 可解码 + patch 只换动态字段、保留 klines。
 let liveURL = ProjectPaths.livePatchFile()
@@ -676,14 +695,19 @@ let navCases: [(String?, Int, String?)] = [
 ]
 let moveOK = navCases.allSatisfy { WatchlistNav.move(from: $0.0, codes: flat, delta: $0.1) == $0.2 }
 print("[\(moveOK ? "PASS" : "FAIL")] 键盘上下逐行移动 — 首尾钳制不回绕")
-// 菜单命令表：股票 MSN/雪球/stockanalysis/基本面 + 复制/删除（6项，TV 仅大宗兜底）；
-// 大宗无雪球/基本面/无 stockanalysis，仅有 MSN/TV/复制/删除（4项）。
+// 菜单命令表：股票 MSN/雪球/stockanalysis/基本面 + 笔记/复制/删除（7项，TV 仅大宗兜底）；
+// 大宗无雪球/基本面/无 stockanalysis，仅有 MSN/TV/笔记/复制/删除（5项）。
 let stockCmds = WatchlistNav.menuCommands(for: "hk00700").map { $0.action }
-let stockMenuOK = stockCmds == [.openMSN, .openXueqiu, .openStockAnalysis, .openFundamentals, .copyCode, .removeWatch]
+let stockMenuOK = stockCmds == [.openMSN, .openXueqiu, .openStockAnalysis, .openFundamentals, .openNotes, .copyCode, .removeWatch]
 let bulkCmds = WatchlistNav.menuCommands(for: "cmbtc").map { $0.action }
-let bulkMenuOK = bulkCmds == [.openMSN, .openTradingView, .copyCode, .removeWatch]
+let bulkMenuOK = bulkCmds == [.openMSN, .openTradingView, .openNotes, .copyCode, .removeWatch]
 let cmdOK = stockMenuOK && bulkMenuOK
-print("[\(cmdOK ? "PASS" : "FAIL")] 键盘菜单命令表 — 股票6项/大宗4项，与右键同源")
+print("[\(cmdOK ? "PASS" : "FAIL")] 键盘菜单命令表 — 股票7项/大宗5项，与右键同源")
+// v3.49：笔记文件名归一化与菜单入口
+let notesNameOK = StockNotes.sanitizedCode("HK09980") == "hk09980"
+    && StockNotes.sanitizedCode("cmUSD/CNY") == "cmusdcny"
+    && WatchlistNav.menuCommands(for: "hk09980").first(where: { $0.action == .openNotes })?.title == "笔记"
+print("[\(notesNameOK ? "PASS" : "FAIL")] 笔记代码归一化与右键入口")
 // v3.36：基本面菜单项标注 Space 快捷键（v3.35 曾用 F10，因冲突改键）。
 let spaceHintOK = WatchlistNav.menuCommands(for: "hk00700")
     .first(where: { $0.action == .openFundamentals })?.title.contains("Space") == true
@@ -1801,12 +1825,75 @@ let v246MSNOK =
     && MsnFinanceLink.parse(v246Autosuggest, code: "sz300750")?.absoluteString.contains("300750-cn-stock/fi-b1a977") == true
     && MsnFinanceLink.parse(v246Autosuggest, code: "hk00700")?.absoluteString.contains("700-hk-stock/fi-ah5lh7") == true
     && MsnFinanceLink.parse(v246Autosuggest, code: "usAAPL")?.absoluteString.contains("aapl-us-stock/fi-a1mou2") == true
-let v246OK = v246SymbolOK && v246QQOK && v246BJOK && v246MSNOK
-if !v246OK {
-    print("  [detail] symbol=\(v246SymbolOK) qq=\(v246QQOK) bjFallback=\(v246BJOK) msnParse=\(v246MSNOK)")
+// v3.44：热力图三市场统一 MSN——解析失败时也只落 MSN 域内，不再降级腾讯自选股。
+let v344FallbackOK = ["sh600519", "hk00700", "usAAPL", "bj430047"].allSatisfy { code in
+    guard let u = MsnFinanceLink.fallbackURL(code: code) else { return false }
+    return u.host == "www.msn.cn" && u.path.contains("/zh-cn/money")
 }
-print("[\(v246OK ? "PASS" : "FAIL")] 全类别跳转 — \(v246Cases.count)种代码 symbol / MSN交易所区分 / 北交所兜底")
+let v246OK = v246SymbolOK && v246QQOK && v246BJOK && v246MSNOK && v344FallbackOK
+if !v246OK {
+    print("  [detail] symbol=\(v246SymbolOK) qq=\(v246QQOK) bjFallback=\(v246BJOK) msnParse=\(v246MSNOK) msnOnly=\(v344FallbackOK)")
+}
+print("[\(v246OK ? "PASS" : "FAIL")] 全类别跳转 — \(v246Cases.count)种代码 symbol / MSN交易所区分 / MSN域内兜底")
 if !v246OK { exit(46) }
+
+// v3.45：美股同公司多类别股归并（TradingView 实测 GOOGL/GOOG/GOOGN/GOOGM
+// 各带 ~3.47 万亿美元的**公司整体市值**，四格重复计一次公司）。
+let v345Cap = 3_496_883_703_079.1074
+let v345BrkCap = 1_224_868_312_500.0
+let v345Samples: [HeatmapStock] = [
+    HeatmapStock(code: "GOOGL", name: "Alphabet Inc. Class A", changePct: 0.83,
+                 marketCap: v345Cap, sector: "科技服务"),
+    HeatmapStock(code: "GOOG", name: "Alphabet Inc. Class C", changePct: 0.79,
+                 marketCap: 3_495_653_990_206.4326, sector: "科技服务"),
+    HeatmapStock(code: "GOOGN", name: "Alphabet Inc. Depository Shs Repr 1/20th Conv Pfd Registered Shs",
+                 changePct: 0.55, marketCap: 3_468_203_788_086.0, sector: "科技服务"),
+    HeatmapStock(code: "GOOGM", name: "Alphabet Inc. Depository Shs Repr 1/20th Conv Pfd Registered Shs",
+                 changePct: 0.81, marketCap: 3_468_203_788_086.0, sector: "科技服务"),
+    HeatmapStock(code: "META", name: "Meta Platforms Inc Class A", changePct: 3.98,
+                 marketCap: 1_663_090_462_157.5884, sector: "科技服务"),
+    HeatmapStock(code: "BRK.A", name: "Berkshire Hathaway Inc. Class A", changePct: -0.87,
+                 marketCap: v345BrkCap, sector: "金融"),
+    HeatmapStock(code: "BRK.B", name: "Berkshire Hathaway Inc. Class B", changePct: -0.97,
+                 marketCap: v345BrkCap, sector: "金融"),
+]
+let v345US = HeatmapCompanyDeduper.dedupe(v345Samples, market: .us)
+let v345ByCode = Dictionary(uniqueKeysWithValues: v345US.map { ($0.code, $0) })
+let v345AlphabetOK = v345US.count == 3
+    && v345ByCode["GOOGL"] != nil
+    && v345ByCode["GOOG"] == nil && v345ByCode["GOOGN"] == nil && v345ByCode["GOOGM"] == nil
+    && abs((v345ByCode["GOOGL"]?.marketCap ?? 0) - v345Cap) < 1
+    && (v345ByCode["GOOGL"]?.name ?? "").lowercased().contains("class") == false
+    && (v345ByCode["GOOGL"]?.name ?? "").lowercased().contains("depository") == false
+let v345BrkOK = (v345ByCode["BRK.A"] == nil) != (v345ByCode["BRK.B"] == nil)
+    && abs(((v345ByCode["BRK.A"] ?? v345ByCode["BRK.B"])?.marketCap ?? 0) - v345BrkCap) < 1
+let v345MetaOK = v345ByCode["META"]?.name == "Meta Platforms Inc"
+    && abs((v345ByCode["META"]?.marketCap ?? 0) - 1_663_090_462_157.5884) < 1
+let v345OtherMarketsOK = HeatmapCompanyDeduper.dedupe(v345Samples, market: .a).count == 7
+    && HeatmapCompanyDeduper.dedupe(v345Samples, market: .hk).count == 7
+let v345IdempotentOK = HeatmapCompanyDeduper.dedupe(v345US, market: .us).count == 3
+let v345RootOK = HeatmapCompanyDeduper.companyRootName("Alphabet Inc. Class C") == "Alphabet Inc."
+    && HeatmapCompanyDeduper.companyRootName("Atlas Copco AB Sponsored ADR Class A") == "Atlas Copco AB"
+// 真实磁盘缓存（若存在）：归并后谷歌只占一格，且总市值未被放大。
+var v345CacheOK = true
+if let cd = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+    let p = cd.appendingPathComponent("QuoteTerminal/heatmap/heatmap_us_tradingview.json")
+    if let d = try? Data(contentsOf: p),
+       let snap = try? JSONDecoder().decode(HeatmapSnapshot.self, from: d) {
+        let cleaned = HeatmapCompanyDeduper.dedupe(snap.stocks, market: .us)
+        let g = cleaned.filter { ["GOOGL", "GOOG", "GOOGN", "GOOGM"].contains($0.code) }
+        v345CacheOK = g.count == 1 && cleaned.count < snap.stocks.count
+    }
+}
+let v345OK = v345AlphabetOK && v345BrkOK && v345MetaOK && v345OtherMarketsOK
+    && v345IdempotentOK && v345RootOK && v345CacheOK
+if !v345OK {
+    print("  [detail] alphabet=\(v345AlphabetOK) brk=\(v345BrkOK) meta=\(v345MetaOK) "
+        + "otherMarkets=\(v345OtherMarketsOK) idempotent=\(v345IdempotentOK) "
+        + "root=\(v345RootOK) realCache=\(v345CacheOK) count=\(v345US.count)")
+}
+print("[\(v345OK ? "PASS" : "FAIL")] 美股热力图同公司去重 — 谷歌/伯克希尔各1格、市值取组内最大值不求和")
+if !v345OK { exit(47) }
 
 // v2.42 预览：用真实缓存渲染三市场（中文化 + 双柜台去重后），供目视检查。
 // 仅在缓存存在时执行，不影响断言结果。

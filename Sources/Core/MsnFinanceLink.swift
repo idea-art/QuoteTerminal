@@ -59,16 +59,43 @@ public enum MsnFinanceLink {
         return URL(string: "\(base)/\(path)?ocid=ansMSNMoney11")
     }
 
-    // MARK: - 异步解析（新自选股兜底）
+    // MARK: - 异步解析（新自选股 / 热力图兜底）
 
     private static var cache: [String: URL] = [:]
     private static let lock = NSLock()
 
+    /// 已解析链接的磁盘缓存。MSN autosuggest 偶发 429/503（热力图批量点击时尤其明显），
+    /// 一旦成功解析就持久化，重启后点击同一只股票不再依赖网络，也不会误跳腾讯自选股。
+    private static let cacheFile: URL = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("QuoteTerminal", isDirectory: true)
+                   .appendingPathComponent("msn_links.json", isDirectory: false)
+    }()
+
+    private static var diskCache: [String: String] = {
+        guard let data = try? Data(contentsOf: cacheFile),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+        else { return [:] }
+        return obj
+    }()
+
+    private static func persistDiskCache(_ entries: [String: String]) {
+        let dir = cacheFile.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir,
+                                                 withIntermediateDirectories: true)
+        guard let data = try? JSONSerialization.data(withJSONObject: entries) else { return }
+        try? data.write(to: cacheFile, options: .atomic)
+    }
+
     public static func resolve(code: String) async -> URL? {
         let key = SymbolSearch.normalize(code).lowercased()
         if let hit = known[key]?.url { return hit }
-        let cached = lock.withLock { cache[key] }
-        if let cached { return cached }
+        if let hit = lock.withLock({ cache[key] }) { return hit }
+        if let raw = lock.withLock({ diskCache[key] }), let hit = URL(string: raw) {
+            lock.withLock { cache[key] = hit }
+            return hit
+        }
 
         guard let d = descriptor(for: key),
               var comps = URLComponents(string: autosuggest) else { return nil }
@@ -78,15 +105,46 @@ public enum MsnFinanceLink {
             URLQueryItem(name: "count", value: "10"),
         ]
         guard let url = comps.url else { return nil }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            guard let parsed = parse(data, code: key) else { return nil }
-            lock.withLock { cache[key] = parsed }
-            return parsed
-        } catch {
-            return nil
+
+        // 限流/抖动是常态：最多 3 次，退避 0.25s / 0.7s。全失败才交给上层走 MSN 域内兜底页。
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                let delay: UInt64 = attempt == 1 ? 250_000_000 : 700_000_000
+                try? await Task.sleep(nanoseconds: delay)
+            }
+            do {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 8
+                req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                             forHTTPHeaderField: "User-Agent")
+                req.setValue("application/json, text/plain, */*",
+                             forHTTPHeaderField: "Accept")
+                let (data, response) = try await URLSession.shared.data(for: req)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+                guard let parsed = parse(data, code: key) else { continue }
+                let entries = lock.withLock { () -> [String: String] in
+                    cache[key] = parsed
+                    diskCache[key] = parsed.absoluteString
+                    return diskCache
+                }
+                persistDiskCache(entries)
+                return parsed
+            } catch {
+                continue
+            }
         }
+        return nil
+    }
+
+    /// MSN 域内兜底页：autosuggest 彻底失败（含北交所等无覆盖标的）时仍留在 MSN，
+    /// 绝不再降级到腾讯自选股。查询串走 MSN 财经自身搜索，用户可继续点进个股页。
+    public static func fallbackURL(code: String) -> URL? {
+        let key = SymbolSearch.normalize(code).lowercased()
+        let query = descriptor(for: key)?.query ?? key
+        guard !query.isEmpty, var comps = URLComponents(string: "https://www.msn.cn/zh-cn/money")
+        else { return nil }
+        comps.queryItems = [URLQueryItem(name: "q", value: query)]
+        return comps.url
     }
 
     private struct Descriptor {

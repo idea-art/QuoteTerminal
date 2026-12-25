@@ -640,6 +640,22 @@ public final class BridgeStore: ObservableObject {
         }
     }
 
+    /// v3.45：主动切档后强制失效 K 线派生缓存，并发布一次 lastUpdate 让 SwiftUI 重算
+    /// currentBars/chartScene。reload() 的 DecodeGate 可能因「目录监听已先解码」返回
+    /// duplicate，此时没有这个显式失效，图表会继续用旧档位的缓存数据，看起来像切档无效。
+    public func invalidateKlineCachesAndNotify() {
+        if Thread.isMainThread {
+            clearDerivedCaches()
+            lastUpdate = Date()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.clearDerivedCaches()
+                self.lastUpdate = Date()
+            }
+        }
+    }
+
     private func clearDerivedCaches() {
         sortedBarsCache.removeAll(keepingCapacity: true)
         sortedBarsCacheOrder.removeAll(keepingCapacity: true)

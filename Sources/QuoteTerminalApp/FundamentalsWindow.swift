@@ -69,7 +69,8 @@ struct FundamentalsView: View {
                     Text(name).font(.system(size: 15, weight: .semibold))
                     Text(code.uppercased()).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                Text("基本面总览 · 数据源 stockanalysis.com（本地缓存）")
+                Text("基本面总览 · 数据源 stockanalysis.com（本地缓存）"
+                     + (snapshot?.primary.map { " · AH 对应 \($0)" } ?? ""))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
             }
             Spacer()
@@ -172,7 +173,8 @@ struct FundamentalsView: View {
                 Text("更新于 \(timeText(snap.fetchedAt)) · \(snap.fields.count) 项")
                     .font(.system(size: 10)).monospacedDigit().foregroundStyle(.tertiary)
             }
-            if let url = StockAnalysisLink.statisticsURL(for: code) {
+            if let url = snapshot?.primary.flatMap({ StockAnalysisLink.url(for: $0) })
+                ?? StockAnalysisLink.statisticsURL(for: code) {
                 Button("查看网页") {
                     ExternalWebWindowManager.shared.open(url: url, title: "\(name) · 基本面网页")
                 }

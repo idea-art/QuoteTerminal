@@ -326,9 +326,10 @@ public final class HeatmapLoader {
         let lookupInput = market == .hk
             ? HeatmapChineseNames.filterDualCounter(first.0) : first.0
         _ = HeatmapNameLearner.ensureNames(for: lookupInput, market: market)
-        // 先去重再中文化（去重依赖原始代码形态），最后按市值排序取 top。
+        // 中文化 → 同公司多类别股归并 → 按 code 去重，最后按市值排序取 top。
         let localized = HeatmapChineseNames.localize(first.0, market: market)
-        let uniq = Self.dedupe(localized).sorted { $0.marketCap > $1.marketCap }
+        let oneCompany = HeatmapCompanyDeduper.dedupe(localized, market: market)
+        let uniq = Self.dedupe(oneCompany).sorted { $0.marketCap > $1.marketCap }
         let final = Array(uniq.prefix(top))
         guard !final.isEmpty else { return nil }
         let snap = HeatmapSnapshot(market: market.rawValue, stocks: final,
@@ -391,7 +392,8 @@ public final class HeatmapLoader {
 
         // 合并 → 按面积权重降序 → 取 top
         let all = pagesData.keys.sorted().flatMap { pagesData[$0] ?? [] }
-        let uniq = Self.dedupe(all).sorted { $0.marketCap > $1.marketCap }
+        let oneCompany = HeatmapCompanyDeduper.dedupe(all, market: market)
+        let uniq = Self.dedupe(oneCompany).sorted { $0.marketCap > $1.marketCap }
         let final = Array(uniq.prefix(top))
         guard !final.isEmpty else { return nil }
         let snap = HeatmapSnapshot(market: market.rawValue, stocks: final,

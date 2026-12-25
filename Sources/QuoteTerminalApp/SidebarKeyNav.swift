@@ -58,6 +58,8 @@ final class SidebarKeyNav: NSObject, ObservableObject {
     var onOpenFundamentals: () -> Void = {}
     /// 空格键：等价于右键「基本面」，仅对当前高亮自选股生效；无高亮行静默忽略（v3.35 F10，v3.36 改空格）。
     var onOpenFundamentalsForHighlighted: () -> Void = {}
+    /// R 键：刷新实时行情（等价于点控制栏刷新按钮，v3.47）。
+    var onRefreshQuotes: () -> Void = {}
     /// Esc 键：在 CLI 工作区时关闭 CLI 回到 K 线（v2.84）。
     var onCloseCLI: () -> Void = {}
     /// 当前是否在 CLI 工作区（由 ContentView 注入，避免 SidebarKeyNav 依赖 UI 状态）。
@@ -98,6 +100,10 @@ final class SidebarKeyNav: NSObject, ObservableObject {
     var isFundamentalsWindowActive: () -> Bool = { false }
     /// 个股基本面窗口 Esc 关闭（v2.99）。
     var onFundamentalsClose: (() -> Void)? = nil
+    /// 个股笔记窗口是否为当前 key window（由 StockNotesWindowManager 注入，v3.49）。
+    var isNotesWindowActive: () -> Bool = { false }
+    /// 个股笔记窗口 Esc 关闭（v3.49）。
+    var onNotesClose: (() -> Void)? = nil
 
     private var monitor: Any?
 
@@ -121,6 +127,8 @@ final class SidebarKeyNav: NSObject, ObservableObject {
         static let equal: UInt16 = 24
         /// 字母 S（v3.02：当前个股基本面窗口）。
         static let s: UInt16 = 1
+        /// 字母 R（v3.47：刷新实时行情）。
+        static let r: UInt16 = 15
         /// Space（v3.36：右键「基本面」快捷键；v3.35 曾用 F10=109，因冲突改键）。
         static let space: UInt16 = 49
         /// Esc（v2.84：CLI 界面按 Esc 回 K 线）。
@@ -254,6 +262,16 @@ final class SidebarKeyNav: NSObject, ObservableObject {
             return event
         }
 
+        // v3.49：笔记窗口为原生 NSWindow，输入文字须原样放行，不触发主窗口热键与侧栏导航；
+        // Esc 关闭窗口（关闭时自动保存）。
+        if isNotesWindowActive() {
+            if code == KeyCode.escape {
+                onNotesClose?()
+                return nil
+            }
+            return event
+        }
+
         // v3.36：空格键等价右键菜单「基本面」，只作用于当前高亮自选股。
         // CLI 工作区：空格永远是命令行的普通字符，一律原样放行（不依赖输入框焦点）。
         // 其它 NSText（添加自选股搜索框等）持有焦点时同样放行，不吞掉用户输入的空格。
@@ -375,6 +393,21 @@ final class SidebarKeyNav: NSObject, ObservableObject {
             }
             diagnosticLog("S -> onOpenFundamentals")
             onOpenFundamentals()
+            return nil
+        }
+
+        // v3.47：R 全局热键刷新实时行情（与控制栏刷新按钮同语义）。
+        // 与 T/N/M/S 一致：裸键才响应（Cmd-R 等组合键放行给系统/WKWebView），
+        // 文本输入区（CLI 命令行 / 添加自选股搜索框等）不吞键，保证字母 r 可正常输入。
+        // 排行榜 / 新闻阅读 / 热力图 / 基本面等独立窗口激活时，上面的分支已提前放行，
+        // 不会在主窗口触发刷新；菜单打开时先收起，避免浮层残留。
+        if code == KeyCode.r, mods.isEmpty {
+            if let first = NSApp.keyWindow?.firstResponder, first is NSText {
+                return event
+            }
+            if menuOpen { closeMenu() }
+            diagnosticLog("R -> onRefreshQuotes")
+            onRefreshQuotes()
             return nil
         }
 

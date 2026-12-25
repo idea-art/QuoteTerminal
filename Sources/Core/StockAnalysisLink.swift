@@ -15,6 +15,15 @@ import Foundation
 public enum StockAnalysisLink {
     public static let base = "https://stockanalysis.com"
 
+    /// 已核实的 AH 两地上市镜像：stockanalysis 仅收录 A 股，H 股 statistics / 个股页 404。
+    /// 映射后右键外链、基本面网页与 statistics 抓取均直达 A 股，仍保留 App 内原 H 股代码。
+    public static let knownAHMirrors: [String: String] = [
+        "hk09980": "sh605499", // 东鹏饮料
+        "hk00300": "sz000333", // 美的集团
+        "hk06030": "sh600030", // 中信证券
+        "hk02318": "sh601318", // 中国平安
+    ]
+
     /// 美股 ETF 代码：站点用 `/etf/{ticker}/` 而非 `/stocks/{ticker}/`。
     /// ★ 无效 ticker 的 `/stocks/` 不会 404，而是重定向到无关个股页
     ///   （实测 MAGS → Senstar Technologies SNT），所以 ETF 必须显式分流。
@@ -79,7 +88,8 @@ public enum StockAnalysisLink {
     }
 
     public static func path(for code: String) -> String? {
-        let s = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let raw = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let s = knownAHMirrors[raw] ?? raw
         guard !s.isEmpty else { return nil }
 
         if s.hasPrefix("hk") {

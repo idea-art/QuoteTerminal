@@ -1,8 +1,10 @@
 # QuoteTerminal
 
-A lightweight, native market terminal prototype for macOS, built with SwiftUI and Metal, with a small Python data bridge and an early C#/WPF port for Windows.
+A lightweight, native market terminal prototype for macOS, built with SwiftUI and Metal, with a small Python data bridge, an early C#/WPF port for Windows, and a browser companion under [`web/`](web/README.md).
 
 QuoteTerminal is an engineering experiment, not a brokerage product. The goal is to verify that a low-memory, GPU-rendered watchlist can be driven entirely by public, no-login market endpoints — without a proprietary client, a private protocol, or a hosted backend.
+
+**Current public release: v1.1 (2026-12-25).** See [`CHANGELOG.md`](CHANGELOG.md).
 
 ![App icon](assets/AppIcon.png)
 
@@ -10,10 +12,14 @@ QuoteTerminal is an engineering experiment, not a brokerage product. The goal is
 
 - **Native macOS app** — SwiftUI interface, Metal-rendered candlestick and intraday charts, Combine-based live updates.
 - **Three build products** — interactive GUI (`QuoteTermApp`), offline verifier (`QuoteTerminal`), and headless pipeline smoke test (`CoreSmoke`).
+- **Browser companion** — the [`web/`](web/README.md) edition mirrors the watchlist, charts, heatmap, news, fundamentals, CLI workspace, and notes with a phone-friendly layout and a zero-dependency Python proxy server.
 - **Public data bridge only** — Python standard library scripts fetch public quote, K-line, and minute data and write a local JSON snapshot. No user login, private API key, or MCP session is required.
 - **Fast watchlist workflow** — fuzzy search across Chinese names, pinyin, and symbols; add/remove holdings locally; group by A-shares, Hong Kong, US, and commodities.
+- **Per-symbol notes** — plain-text notes per symbol from the watchlist context menu or the notebook icon beside the chart title; closing the window saves automatically, and symbols with notes show a highlighted notebook icon in the watchlist.
+- **Adjustable K-lines** — switch globally between forward-adjusted (`qfq`), backward-adjusted (`hfq`), and unadjusted (`raw`) candles; US splits are adjusted automatically, and every bridge rebuild self-heals the active mode.
+- **A+H fundamentals mirror** — fundamentals for dual-listed A+H companies (for example `hk09980`) fall back to the primary listing's StockAnalysis page when the secondary listing is not indexed.
 - **Keyboard-first navigation** — global hotkeys, four-direction news grids, command history, and Tab completion from the hovered symbol.
-- **CLI workspace** — quote, valuation, fundamentals, holders, news, and K-line commands with local caching and source annotations.
+- **CLI workspace** — quote, valuation, fundamentals, holders, news, and K-line commands with local caching and source annotations; accepts codes or Chinese names for symbols outside the watchlist too.
 - **Windows port in progress** — a C#/WPF vertical slice reuses the Python bridge and mirrors the macOS interaction model.
 
 ## Requirements
@@ -23,6 +29,7 @@ QuoteTerminal is an engineering experiment, not a brokerage product. The goal is
 | macOS | macOS 14 or later, Apple Silicon or Intel, Swift 5.9+ toolchain, SQLite 3 |
 | Data refresh | Python 3 (standard library only) |
 | Windows (optional) | Windows 10/11, .NET 8 SDK, Python 3 |
+| Web (optional) | Any modern browser, Python 3 |
 
 No Homebrew, Conda, or third-party Python packages are required.
 
@@ -65,7 +72,7 @@ python3 bridge/fetch_live.py --mode full --loop 15
 
 The effective watchlist is computed by `bridge/sync_watchlist.py` using the same rule as the app (baseline minus removed codes plus added codes), so adding or removing a symbol never requires editing a script.
 
-Generated data files (`bridge.json`, `live.json`, `mcp_raw/`, SQLite databases, logs, and caches) are intentionally **not** included in this repository. See [`bridge/README.md`](bridge/README.md) for the bridge contract.
+Generated data files (`bridge.json`, `live.json`, `mcp_raw/`, SQLite databases, logs, and caches) are intentionally **not** included in this repository, and neither are local notes (`bridge/notes/`), the active K-line adjustment mode (`bridge/.kline_mode`), or per-mode K-line caches (`bridge/kline_cache/`). See [`bridge/README.md`](bridge/README.md) for the bridge contract.
 
 ## CLI workspace
 
@@ -89,7 +96,13 @@ Press `T` (or click the CLI toolbar item) to switch to the command workspace. Co
 | `help` / `clear` | Help / clear screen |
 | `log` | Recent refresh errors and warnings |
 
-`SYM` accepts codes such as `hk00700`, `sh600036`, `usAAPL`, or a Chinese/English name such as `腾讯`, `招行`, `苹果`. Every result line ends with its data source and cache timestamp. In the CLI input, `Tab` inserts the most recently hovered watchlist symbol; empty input becomes `q CODE `.
+`SYM` accepts codes such as `hk00700`, `sh600036`, `usAAPL`, or a Chinese/English name such as `腾讯`, `招行`, `苹果` — including symbols that are not in the watchlist (resolved through a public symbol-search lookup and then cached). Every result line ends with its data source and cache timestamp. In the CLI input, `Tab` inserts the most recently hovered watchlist symbol; empty input becomes `q CODE `.
+
+## Per-symbol notes
+
+Right-click any watchlist row and choose **Notes**, or click the notebook icon at the top-left of the chart title. The notes window is a plain-text editor; closing it (red close button, `Cmd+W`, or `Esc`) saves automatically, and reopening loads the saved text. Clearing the text removes the note. Rows without a note have an outline icon; rows with a note show a highlighted icon (accent color with a dot) after the symbol name.
+
+Notes are plain UTF-8 files under `bridge/notes/<code>.txt` (inside the app bundle's `Contents/Resources/bridge/notes/` for the packaged app), so they can be read or backed up with any text editor. The Web edition stores notes per browser in `localStorage` instead.
 
 ## Keyboard and pointer shortcuts
 
@@ -101,6 +114,7 @@ Press `T` (or click the CLI toolbar item) to switch to the command workspace. Co
 | `N` | Toggle market news |
 | `M` | Toggle the market heatmap |
 | `S` | Open fundamentals for the current symbol (falls back to the chart selection) |
+| `R` | Refresh quotes (same effect as the toolbar refresh button) |
 | `Space` | Open fundamentals for the highlighted watchlist row; does nothing without a highlight. In the CLI workspace it is always a normal space character |
 | `[` / `]` | Focus the watchlist / chart region |
 | `=` | Open the add-symbol sheet |
@@ -108,7 +122,7 @@ Press `T` (or click the CLI toolbar item) to switch to the command workspace. Co
 | `←` / `→` | Open / close the watchlist context menu |
 | `Enter` | Activate the highlighted row or news item |
 | Mouse wheel | Zoom the chart |
-| Right click | Per-symbol menu, including "Open Xueqiu in browser" |
+| Right click | Per-symbol menu: view quote, fundamentals, notes, open MSN / Xueqiu / StockAnalysis, copy code, remove |
 
 Hovered symbols are promoted to a large overlay row; keyboard navigation anchors on the hovered row and suppresses hover effects once keyboard control starts.
 
@@ -116,15 +130,29 @@ Hovered symbols are promoted to a large overlay row; keyboard navigation anchors
 
 ```text
 Package.swift                  SwiftPM manifest with three products
-Sources/Core/                  Shared models, bridge decoding, geometry, Metal canvas, CLI engine
+Sources/Core/                  Shared models, bridge decoding, geometry, Metal canvas, CLI engine,
+                               K-line adjust modes, A+H mirror lookup, note storage
 Sources/QuoteTerminal/         Headless offline verifier
 Sources/CoreSmoke/             Headless live-pipeline smoke test
-Sources/QuoteTerminalApp/      SwiftUI app, panels, windows, keyboard navigation
+Sources/QuoteTerminalApp/      SwiftUI app, panels, windows, keyboard navigation, notes window
 bridge/                        Python-only refresh and normalization scripts
+web/                           Browser edition (static front end + Python proxy server)
 windows/QuoteTerminal.Wpf/     C# / WPF vertical slice (Core.Port + bridge reader)
 assets/                        App icon source and generated icon set
 docs/                          Architecture notes
 ```
+
+## Web edition
+
+`web/` contains a browser companion that mirrors the desktop workflow: grouped watchlist, candlesticks with MA / RSI / MACD panes, intraday chart, heatmap, news reader, fundamentals window, CLI workspace, per-symbol notes, light/dark themes, and a responsive phone layout. It needs no build step:
+
+```bash
+cd web
+PORT=3000 python3 server.py
+# open http://localhost:3000
+```
+
+The Python server hosts the static files and proxies fundamentals requests under `/api/*`; quotes, K-lines, minute data, and news are fetched by the browser from the same public endpoints. See [`web/README.md`](web/README.md) for the API surface and storage details.
 
 ## Windows status
 
@@ -142,14 +170,15 @@ Useful environment variables: `QT_DATA_DIR` for an alternate data directory, `QT
 
 ## Data sources and compliance
 
-Quotes, K-lines, and minute data come from public Tencent web endpoints (`qt.gtimg.cn`, `web.ifzq.gtimg.cn`). News is read from public finance pages such as MSN; fundamentals fall back to public StockAnalysis, Eastmoney F10, and Nasdaq pages when the local cache is empty. All links open in the system default browser.
+Quotes, K-lines, and minute data come from public Tencent web endpoints (`qt.gtimg.cn`, `web.ifzq.gtimg.cn`) and, for full-history adjusted K-lines and intraday fallbacks, Eastmoney public endpoints (`push2his.eastmoney.com` / `trends2`). News is read from public finance pages such as MSN; fundamentals fall back to public StockAnalysis, Eastmoney F10, and Nasdaq pages when the local cache is empty, and dual-listed A+H symbols fall back to the primary listing's StockAnalysis page. All links open in the system default browser.
 
 This project does not reverse-engineer private client protocols, bypass paywalls, or require user credentials. A public MSN feed uses a front-end key that ships with its own web bundle; no private or user-specific key is involved. It deliberately avoids mini-program interfaces and WeChat authentication. Market data may be delayed; nothing here is investment advice.
 
 ## Known limitations
 
 - Data is snapshot-based, not tick-by-tick; public endpoints may be delayed by roughly 15 seconds to one minute.
-- The app is a prototype: no code signing for distribution, no auto-update, and no volume/indicator subcharts.
+- The macOS app is a prototype: no code signing for distribution, no auto-update, and no volume/indicator subcharts on the native chart.
+- Web notes are stored per browser (`localStorage`), so they do not sync across devices or browsers.
 - The Windows WPF port is incomplete and must be compiled and visually verified on Windows.
 - Some fundamentals fallbacks depend on third-party page layouts and may change without notice.
 

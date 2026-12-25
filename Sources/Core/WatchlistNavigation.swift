@@ -8,6 +8,7 @@ public enum WatchMenuAction: String, CaseIterable, Sendable {
     case openStockAnalysis
     case openFundamentals
     case openTradingView
+    case openNotes
     case copyCode
     case removeWatch
 }
@@ -115,6 +116,8 @@ public enum WatchlistNav {
         if TradingViewLink.url(forCode: code) != nil {
             out.append(WatchMenuCommand(action: .openTradingView, title: "TradingView 品种页", icon: "chart.xyaxis.line"))
         }
+        // 笔记对所有自选标的开放，纯文本，关闭窗口自动保存（v3.49）。
+        out.append(WatchMenuCommand(action: .openNotes, title: "笔记", icon: "note.text"))
         out.append(WatchMenuCommand(action: .copyCode, title: "复制代码 \(code.uppercased())", icon: "doc.on.doc"))
         out.append(WatchMenuCommand(action: .removeWatch, title: "移出自选", icon: "trash", destructive: true))
         return out

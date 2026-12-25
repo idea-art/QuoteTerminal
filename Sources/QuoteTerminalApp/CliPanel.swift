@@ -232,6 +232,31 @@ struct CliPanel: View {
         appendPrompt(line)
 
         let cmd = CliParser.parse(line)
+        // v3.44：符号支持中文名/别名/拼音解析到非自选股票。
+        // 本地 resolve 失败时联网 smartbox 解析成规范 code，再把符号替换后重新派发，
+        // 使下游所有命令拿到的都是规范代码（不污染代码通道，规避 v3.15 事故）。
+        if let sym = Self.symbol(of: cmd), CliLocalExecutor.resolve(sym, store: store) == nil {
+            Task {
+                let code = await Self.resolveRemoteSymbol(sym)
+                await MainActor.run {
+                    if let code = code, let rebound = Self.rebind(cmd, from: sym, to: code) {
+                        self.dispatch(rebound, original: line)
+                    } else {
+                        // 解析失败：给出明确提示，保持历史记录但标注已尝试联网。
+                        self.append(CliResult(lines: [
+                            CliLine("✗ 未找到「\(sym)」（已尝试本地池 + 联网搜索）", .error),
+                            CliLine("可用完整代码，如 hk00981 / sz000651 / usTSLA", .dim),
+                        ], command: line))
+                    }
+                }
+            }
+            return
+        }
+        dispatch(cmd, original: line)
+    }
+
+    /// 实际派发（从原 runInput 拆出，逻辑保持不变）。
+    private func dispatch(_ cmd: CliCommand, original line: String) {
         switch cmd {
         case .clear:
             entries.removeAll()
@@ -251,6 +276,38 @@ struct CliPanel: View {
             append(runLocal(cmd))
         case .fundamentals, .roe, .roce, .holders, .institutions:
             Task { await runRemote(cmd, original: line) }
+        }
+    }
+
+    /// 联网把中文名/别名/拼音解析为规范代码：优先本地别名表与大宗词表，再走 smartbox。
+    /// 返回的 code 一定是 ASCII 规范码，才允许进入下游代码通道（v3.15 防线）。
+    private static func resolveRemoteSymbol(_ sym: String) async -> String? {
+        // 1) 品牌别名 / 中文俗称（LVMH、路易威登等）
+        if let a = SymbolSearch.matchAliases(sym).first, CliLocalExecutor.isPlausibleCode(a.code) {
+            return a.code
+        }
+        // 2) 联网 smartbox 联想
+        let hits = await SymbolSearch.search(sym)
+        if let h = hits.first, CliLocalExecutor.isPlausibleCode(h.code) { return h.code }
+        return nil
+    }
+
+    /// 把命令中的符号从 from 换成规范 code，生成一个等价命令（保留 --limit/--period 等选项）。
+    private static func rebind(_ cmd: CliCommand, from: String, to code: String) -> CliCommand? {
+        switch cmd {
+        case .quote: return .quote(code)
+        case .valuation: return .valuation(code)
+        case .fundamentals: return .fundamentals(code)
+        case .roe: return .roe(code)
+        case .roce: return .roce(code)
+        case .marketCap: return .marketCap(code)
+        case .pe(_, let m): return .pe(code, m)
+        case .holders(_, let top): return .holders(code, top)
+        case .institutions: return .institutions(code)
+        case .news: return .news(code)
+        case .technical: return .technical(code)
+        case .kline(_, let o): return .kline(code, o)
+        default: return nil
         }
     }
 

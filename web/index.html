@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QuoteTerminal Web · 自选股轻量终端</title>
+<script src="mobile.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">QuoteTerminal <span class="tag">Web</span></div>
+  <div class="top-status"><span id="mktStatus" class="status-badge" data-state="connecting">正在连接…</span><span class="dot">·</span><span id="dataTime">—</span><span class="dot">·</span><span id="chartTime">图 —</span></div>
+  <div class="top-actions">
+    <button id="heatBtn" type="button" title="打开市场热力图窗口 (M)">热力图</button>
+    <button id="cliBtn" type="button" title="打开命令行窗口 (T)">CLI</button>
+    <button id="fundBtn" type="button" title="打开个股基本面窗口 (空格)">基本面</button>
+    <button id="refreshBtn" type="button" title="立即刷新实时行情 (R)">刷新</button>
+    <button id="themeBtn" type="button" title="切换深浅主题">主题</button>
+    <button id="helpBtn" type="button" title="操作说明与快捷键 (?)" aria-label="操作说明">?</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar">
+    <div class="side-head"><span>自选股</span><button id="addBtn" type="button" title="添加自选股">+</button></div>
+    <div id="watchlist" class="watchlist"></div>
+    <div class="side-foot" id="sideFoot">数据来自腾讯公开行情接口</div>
+  </aside>
+
+  <section class="content">
+    <div class="quote-head" id="quoteHead"></div>
+    <div class="chart-toolbar">
+      <div class="toolbar-left">
+        <div class="periods" id="periods">
+          <button type="button" data-p="day" class="on">日K</button>
+          <button type="button" data-p="week">周K</button>
+          <button type="button" data-p="month">月K</button>
+          <button type="button" data-p="quarter">季K</button>
+          <button type="button" data-p="year">年K</button>
+          <button type="button" data-p="minute">分时</button>
+        </div>
+        <div class="ind-btns" id="indBtns" title="切换 K 线技术指标副图">
+          <button type="button" data-ind="none" class="on">无副图</button>
+          <button type="button" data-ind="rsi">RSI</button>
+          <button type="button" data-ind="macd">MACD</button>
+        </div>
+      </div>
+      <div class="chart-hint">滚轮/↑↓ 缩放 · 拖动/←→ 平移 · Z/X 缩放 · 0 复位 · 悬停看十字光标</div>
+    </div>
+    <div class="chart-wrap"><canvas id="chart" tabindex="0" role="img" aria-label="K线与分时走势图">走势图加载中…</canvas></div>
+    <div class="news-panel">
+      <div class="panel-title">相关新闻 <span id="newsCount"></span><span class="news-hint">点击标题在窗口中阅读</span></div>
+      <div id="newsList" class="news-grid"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="添加自选股">
+  <div class="modal-box">
+    <div class="modal-head"><span>添加自选股</span><button id="closeModal" type="button">×</button></div>
+    <input id="searchInput" type="text" placeholder="输入代码 / 名称，如 hk00700、腾讯、MU" autocomplete="off">
+    <div id="searchResults" class="search-results"></div>
+    <div class="modal-tip">数据来自本地股票池，实时行情由浏览器直连公开接口获取</div>
+  </div>
+</div>
+
+<!-- 自选股右键菜单 -->
+<div id="ctxMenu" class="ctx-menu hidden" role="menu" aria-label="自选股操作菜单">
+  <div class="ctx-head" id="ctxHead"></div>
+  <button type="button" class="ctx-item" data-act="view" role="menuitem">查看该股行情</button>
+  <button type="button" class="ctx-item" data-act="fund" role="menuitem">查看基本面</button>
+  <button type="button" class="ctx-item" data-act="notes" role="menuitem">笔记</button>
+  <div class="ctx-sep"></div>
+  <button type="button" class="ctx-item" data-act="msn" role="menuitem">在 MSN 财经打开</button>
+  <button type="button" class="ctx-item" data-act="stockanalysis" role="menuitem">在 stockanalysis 打开</button>
+  <div class="ctx-sep"></div>
+  <button type="button" class="ctx-item danger" data-act="delete" role="menuitem">从自选中删除</button>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div id="delConfirm" class="del-confirm hidden" role="alertdialog" aria-modal="true" aria-label="删除确认">
+  <div class="del-box">
+    <div class="del-title">从自选中删除</div>
+    <div class="del-msg" id="delMsg"></div>
+    <div class="del-actions">
+      <button type="button" id="delCancel">取消</button>
+      <button type="button" id="delOk" class="danger">删除</button>
+    </div>
+  </div>
+</div>
+
+<div id="windowLayer" class="window-layer"></div>
+
+<!-- 热力图窗口 -->
+<section class="os-window hidden" id="winHeatmap" data-win="heatmap" aria-label="市场热力图">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭" aria-label="关闭"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title">市场热力图</div>
+    <div class="os-title-right">面积=市值 · 红涨绿跌</div>
+  </div>
+  <div class="os-body">
+    <div class="panel-toolbar">
+      <div class="periods" id="heatMarkets">
+        <button type="button" data-m="a" class="on">中国A股</button>
+        <button type="button" data-m="hk">港股</button>
+        <button type="button" data-m="us">美股</button>
+      </div>
+      <div class="panel-actions">
+        <span class="panel-hint" id="heatStatus">正在加载…</span>
+        <button type="button" id="heatRefresh">刷新</button>
+      </div>
+    </div>
+    <div class="heat-stage" id="heatStage"><canvas id="heatCanvas" role="img" aria-label="市场热力图">热力图加载中…</canvas></div>
+    <div id="heatTip" class="heat-tip hidden"></div>
+  </div>
+</section>
+
+<!-- CLI 窗口 -->
+<section class="os-window hidden" id="winCli" data-win="cli" aria-label="命令行工作区">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭" aria-label="关闭"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title">QuoteTerminal CLI · 网页版</div>
+    <div class="os-title-right">输入 help 查看命令</div>
+  </div>
+  <div class="os-body">
+    <div class="cli-output" id="cliOutput"></div>
+    <div class="cli-input-row"><span class="cli-prompt">QT&gt;</span><input id="cliInput" type="text" autocomplete="off" spellcheck="false" placeholder="q hk00700 / kline usAAPL --limit 20 / news 腾讯 / help"></div>
+  </div>
+</section>
+
+<!-- 基本面窗口 -->
+<section class="os-window hidden" id="winFund" data-win="fund" aria-label="个股基本面">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭" aria-label="关闭"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title" id="fundTitle">个股基本面</div>
+    <div class="os-title-right">本地缓存 · stockanalysis 口径</div>
+  </div>
+  <div class="os-body">
+    <div class="fund-search-row">
+      <input id="fundSearch" type="text" placeholder="筛选字段，如 PE、ROE、市值、营收…" autocomplete="off" spellcheck="false" aria-label="筛选基本面字段">
+      <span id="fundCount" class="fund-count"></span>
+    </div>
+    <div id="fundBody" class="fund-body"></div>
+  </div>
+</section>
+
+<!-- 个股笔记窗口 -->
+<section class="os-window hidden" id="winNotes" data-win="notes" aria-label="个股笔记">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭并保存" aria-label="关闭并保存"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title" id="notesTitle">个股笔记</div>
+    <div class="os-title-right">纯文本 · 关闭自动保存</div>
+  </div>
+  <div class="os-body">
+    <textarea id="notesText" class="notes-text" wrap="soft" placeholder="写下这只股票的观察、逻辑或备忘…" spellcheck="false" aria-label="个股笔记内容"></textarea>
+  </div>
+  <div class="notes-foot" id="notesMeta">关闭窗口自动保存 · 清空内容后关闭即删除（保存在当前浏览器）</div>
+</section>
+
+<!-- 操作说明窗口 -->
+<section class="os-window hidden" id="winHelp" data-win="help" aria-label="操作说明">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭" aria-label="关闭"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title">操作说明 · 键盘与鼠标</div>
+    <div class="os-title-right">对齐本地 App 键位</div>
+  </div>
+  <div class="os-body">
+    <div class="help-body">
+      <div class="help-note">下列快捷键在<strong>没有输入焦点</strong>时生效（输入框内只响应 Esc 与对应输入操作）。部分键位是本地 App 的映射，网页版行为见说明。</div>
+
+      <div class="help-sec">
+        <h4>全局快捷键</h4>
+        <div class="help-grid">
+          <div><kbd>T</kbd><span>打开 CLI 工作区</span></div>
+          <div><kbd>M</kbd><span>打开市场热力图</span></div>
+          <div><kbd>N</kbd><span>打开个股新闻窗口</span></div>
+          <div><kbd>S</kbd> <kbd class="or">/</kbd> <kbd>空格</kbd><span>打开个股基本面窗口</span></div>
+          <div><kbd>R</kbd><span>立即刷新实时行情</span></div>
+          <div><kbd>=</kbd><span>添加自选股</span></div>
+          <div><kbd>[</kbd><span>激活自选栏键盘导航</span></div>
+          <div><kbd>]</kbd><span>激活 K 线键盘操作</span></div>
+          <div><kbd>?</kbd><span>打开本操作说明</span></div>
+          <div><kbd>笔记本图标</kbd><span>K 线左上 / 右键菜单打开个股笔记，关闭自动保存</span></div>
+          <div><kbd>Esc</kbd><span>关闭当前窗口 / 菜单</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>自选栏（鼠标悬停列表，或按 <kbd>[</kbd> 锁定）</h4>
+        <div class="help-grid">
+          <div><kbd>↑</kbd> <kbd>↓</kbd><span>逐行移动焦点高亮</span></div>
+          <div><kbd>→</kbd><span>在当前行呼出右键菜单</span></div>
+          <div><kbd>←</kbd> <kbd>/</kbd> <kbd>Esc</kbd><span>收起右键菜单</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>右键菜单打开时</h4>
+        <div class="help-grid">
+          <div><kbd>↑</kbd> <kbd>↓</kbd><span>在菜单项之间选择</span></div>
+          <div><kbd>Enter</kbd><span>确认选中项</span></div>
+          <div><kbd>←</kbd> <kbd>/</kbd> <kbd>Esc</kbd><span>取消并关闭菜单</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>K 线图（鼠标悬停图表，或按 <kbd>]</kbd> 激活）</h4>
+        <div class="help-grid">
+          <div><kbd>←</kbd> <kbd>→</kbd><span>移动十字光标，到边缘时平移视图</span></div>
+          <div><kbd>↑</kbd> <kbd>/</kbd> <kbd>Z</kbd><span>放大（减少可见 K 线数）</span></div>
+          <div><kbd>↓</kbd> <kbd>/</kbd> <kbd>X</kbd><span>缩小（增加可见 K 线数）</span></div>
+          <div><kbd>0</kbd><span>复位缩放与平移</span></div>
+          <div><kbd>滚轮</kbd><span>缩放 K 线</span></div>
+          <div><kbd>拖动</kbd><span>左右平移视图</span></div>
+        </div>
+        <div class="help-footnote">注：本地 App 的 ↑/↓ 为「横线微调」、缩放用 Z/X；网页版按你的要求把 ↑/↓ 也接成缩放，两种键位均可缩放。</div>
+      </div>
+
+      <div class="help-sec">
+        <h4>CLI 工作区（输入框内）</h4>
+        <div class="help-grid">
+          <div><kbd>Enter</kbd><span>执行命令</span></div>
+          <div><kbd>↑</kbd> <kbd>↓</kbd><span>翻查历史命令</span></div>
+          <div><kbd>Tab</kbd><span>用悬停/当前自选代码补全命令行</span></div>
+          <div><kbd>Esc</kbd><span>关闭 CLI 窗口</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>新闻列表（鼠标悬停新闻区）</h4>
+        <div class="help-grid">
+          <div><kbd>↑</kbd> <kbd>↓</kbd><span>逐条移动焦点</span></div>
+          <div><kbd>Enter</kbd><span>打开高亮新闻的阅读窗口</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>鼠标</h4>
+        <div class="help-grid">
+          <div><kbd>左键</kbd><span>选中个股 / 点击新闻标题开窗</span></div>
+          <div><kbd>右键</kbd><span>自选行呼出操作菜单</span></div>
+          <div><kbd>悬停</kbd><span>图表显示十字光标与数值</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec">
+        <h4>数据状态与指标副图</h4>
+        <div class="help-grid">
+          <div><kbd>实时 · 代理</kbd><span>同源后端正常抓取，圆点呼吸表示在线</span></div>
+          <div><kbd>直连</kbd><span>后端不可达，自动改用浏览器直连行情</span></div>
+          <div><kbd>数据陈旧 / 断流</kbd><span>更新超时或连接失败，显示本地快照，可按 R 手动重试</span></div>
+          <div><kbd>RSI / MACD</kbd><span>图表工具栏切换 K 线指标副图</span></div>
+        </div>
+      </div>
+
+      <div class="help-sec touch-only">
+        <h4>触屏操作（手机 / 平板）</h4>
+        <div class="help-grid">
+          <div><kbd>轻点</kbd><span>选中个股 / 打开新闻标题</span></div>
+          <div><kbd>长按</kbd><span>自选行呼出操作菜单（同右键）</span></div>
+          <div><kbd>单指拖动</kbd><span>平移 K 线并查看十字光标数值</span></div>
+          <div><kbd>双指捏合</kbd><span>缩放 K 线显示的根数</span></div>
+          <div><kbd>轻点色块</kbd><span>热力图查看个股（不加入自选）</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 新闻阅读窗口 -->
+<section class="os-window hidden" id="winNews" data-win="news" aria-label="新闻阅读">
+  <div class="os-titlebar">
+    <div class="os-dots">
+      <button class="os-dot close" type="button" data-act="close" title="关闭" aria-label="关闭"></button>
+      <button class="os-dot min" type="button" data-act="min" title="折叠" aria-label="折叠"></button>
+      <button class="os-dot max" type="button" data-act="max" title="最大化" aria-label="最大化"></button>
+    </div>
+    <div class="os-title">新闻阅读</div>
+    <div class="os-title-right"><a id="newsOpenLink" href="#" target="_blank" rel="noopener noreferrer">浏览器打开 ↗</a></div>
+  </div>
+  <div class="os-body">
+    <div class="news-reader-head" id="newsReaderHead"></div>
+    <iframe id="newsFrame" class="news-frame" title="新闻原文" referrerpolicy="no-referrer"></iframe>
+    <div class="news-fallback hidden" id="newsFallback">此页面禁止内嵌，请点右上角「浏览器打开 ↗」阅读原文。</div>
+  </div>
+</section>
+
+<script src="seed.js"></script>
+<script src="fundamentals.js"></script>
+<script src="links.js"></script>
+<script src="app.js"></script>
+<script src="extra.js"></script>
+</body>
+</html>

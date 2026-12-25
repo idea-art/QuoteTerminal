@@ -50,9 +50,32 @@ public final class FundamentalsCache {
     }
 
     /// 首次添加或过期时抓取并 UPSERT。force=true 忽略 TTL。
+    /// 原上市地无 statistics 页时（AH 两地上市常见），按同名反查另一上市地镜像，
+    /// 仍以原 code 保存缓存，并在 Snapshot.primary 记录实际主上市地代码。
     @discardableResult
     public func refresh(code: String, name: String? = nil, force: Bool = false) async -> FundamentalsData.Snapshot? {
         if !force, let hit = cached(for: code), !isStale(code) { return hit }
+        let chinese: String
+        if let given = name { chinese = given }
+        else { chinese = await AHMirror.chineseName(for: code) }
+        let label = chinese.isEmpty ? code.uppercased() : chinese
+        let knownMirror = StockAnalysisLink.knownAHMirrors[code.lowercased()]
+        if let snap = await fetchStatistics(code: code, label: label, primary: knownMirror) {
+            save(snap)
+            return snap
+        }
+        for alt in await AHMirror.mirrorCandidates(for: code) where alt != knownMirror {
+            if let snap = await fetchStatistics(code: alt, label: label,
+                                                primary: alt, saveAs: code) {
+                save(snap)
+                return snap
+            }
+        }
+        return nil
+    }
+
+    private func fetchStatistics(code: String, label: String,
+                                 primary: String?, saveAs: String? = nil) async -> FundamentalsData.Snapshot? {
         guard let url = StockAnalysisLink.statisticsURL(for: code) else { return nil }
         var req = URLRequest(url: url)
         req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
@@ -60,12 +83,10 @@ public final class FundamentalsCache {
         req.timeoutInterval = 25
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let html = String(data: data, encoding: .utf8),
-              let snap = FundamentalsData.parse(html: html, code: code,
-                                                name: name ?? code.uppercased(),
-                                                currency: currency(for: code)) else { return nil }
-        save(snap)
-        return snap
+              let html = String(data: data, encoding: .utf8) else { return nil }
+        let target = saveAs ?? code
+        return FundamentalsData.parse(html: html, code: target, name: label,
+                                      currency: currency(for: target), primary: primary)
     }
 
     /// 全局增量刷新：只处理已缓存且过期的标的（新增标的由 addWatch 触发）。
