@@ -19,6 +19,18 @@ struct QuoteTerminalApp: App {
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1280, height: 800)
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("导出自选股…") {
+                    WatchlistFileActions.exportWatchlist()
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                Button("导入自选股…") {
+                    WatchlistFileActions.importWatchlist()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+            }
+        }
     }
 }
 

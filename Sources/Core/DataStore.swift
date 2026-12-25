@@ -551,6 +551,85 @@ public final class BridgeStore: ObservableObject {
         objectWillChange.send()
     }
 
+    /// 自选股批量导入模式：合并去重（默认，保留现有自选）或替换当前可见列表。
+    public enum WatchlistImportMode {
+        case merge
+        case replace
+    }
+
+    /// 从 XML / 外部清单批量导入自选股，统一走 addedWatchlist / removedCodes / cliHiddenCodes
+    /// 三条既有通道，只写一次刷新信号，避免逐条导入触发 N 轮全量抓取。
+    /// - Returns: 实际进入可见列表的代码集合（按导入清单去重、规范化后的结果）。
+    @discardableResult
+    public func importWatchlist(_ imported: [WatchItem], mode: WatchlistImportMode) -> [String] {
+        let baselineByLower = Dictionary(uniqueKeysWithValues:
+            (bridge?.watchlist ?? []).map { ($0.code.lowercased(), $0.code) })
+        var seen = Set<String>()
+        var clean: [WatchItem] = []
+        for it in imported {
+            let norm = SymbolSearch.normalize(it.code)
+            guard CliLocalExecutor.isPlausibleCode(norm) else { continue }
+            // 基线中存在仅大小写不同的规范代码时沿用基线写法（如 hkHSCEI：
+            // 腾讯行情接口对该指数代码大小写敏感，不能改成全小写）。
+            let c = baselineByLower[norm.lowercased()] ?? norm
+            let key = c.lowercased()
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            let known = bridge?.watchlist.first { $0.code == c }
+            let nm = it.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mk = it.market.trimmingCharacters(in: .whitespacesAndNewlines)
+            clean.append(WatchItem(code: c,
+                                   name: nm.isEmpty ? (known?.name ?? c.uppercased()) : nm,
+                                   market: mk.isEmpty ? (known?.market ?? inferMarket(c)) : mk))
+        }
+
+        var items = addedItems
+        var removed = Set(removedCodes)
+        var hidden = cliHiddenCodes
+        let before = Set(watchlist.map(\.code))
+
+        if mode == .replace {
+            // 当前可见项整体撤出：基线项记入 removedCodes，用户添加项从 addedItems 删除
+            for code in before {
+                removed.insert(code)
+                items.removeAll { $0.code == code }
+            }
+        }
+        for it in clean {
+            removed.remove(it.code)
+            hidden.remove(it.code)
+            // 清理历史遗留的大小写变体添加项，避免与基线规范代码并列
+            items.removeAll { $0.code.lowercased() == it.code.lowercased() && $0.code != it.code }
+            if baselineByLower[it.code.lowercased()] == it.code { continue } // 基线已有，无需重复添加
+            if let idx = items.firstIndex(where: { $0.code == it.code }) {
+                let old = items[idx]
+                if old.name == it.code.uppercased() || old.name.isEmpty {
+                    items[idx] = it
+                }
+            } else {
+                items.append(it)
+            }
+        }
+        addedItems = items
+        removedCodes = Array(removed)
+        cliHiddenCodes = hidden
+        signalRefresh(reason: "import_\(mode == .replace ? "replace" : "merge")",
+                      codes: clean.map(\.code))
+
+        let after = Set(watchlist.map(\.code))
+        let beforeLower = Set(before.map { $0.lowercased() })
+        let newlyAdded = clean.map(\.code).filter { !beforeLower.contains($0.lowercased()) && after.contains($0) }
+        if !newlyAdded.isEmpty {
+            Task.detached(priority: .utility) {
+                for code in newlyAdded {
+                    _ = await FundamentalsCache.shared.refresh(code: code)
+                }
+            }
+        }
+        objectWillChange.send()
+        return clean.map(\.code).filter { after.contains($0) }
+    }
+
     /// 增删自选后写即时刷新信号：常驻刷新进程在每秒检查点检测到 mtime 变新，
     /// 立即跑一轮 full（补新股 K线/分时 + 重建 bridge），避免新自选要等 15s 轮询。
     /// 信号文件与 bridge.json 同目录（测试实例指向临时目录，天然隔离）。
