@@ -12,7 +12,7 @@
     hk: { gb: '_QT_HK', url: 'https://vip.stock.finance.sina.com.cn/quotes_service/api/jsonp.php/var%20_QT_HK=/Market_Center.getHKStockData?page=1&num=120&sort=amount&asc=0&node=qbgg_hk' },
     us: { gb: '_QT_US', url: 'https://stock.finance.sina.com.cn/usstock/api/jsonp.php/var%20_QT_US=/US_CategoryService.getList?page=1&num=120&sort=mktcap&asc=0&CategoryType=0' }
   };
-  var HEAT_LABEL = { a: '中国A股', hk: '港股', us: '美股' };
+  var HEAT_LABEL = { a: QTT('中国A股'), hk: QTT('港股'), us: QTT('美股') };
   // 通用 JSONP 加载器：script 标签不受 CORS 限制，全局变量由接口返回语句赋值
   var jsonpSeq = 0;
   function jsonpLoad(url, globalName) {
@@ -36,6 +36,13 @@
   function fmt(v, d) { return Number(v).toFixed(d === undefined ? 2 : d); }
   function compact(v) {
     var a = Math.abs(v);
+    if (window.QTI18n && window.QTI18n.lang() === 'en') {
+      if (a >= 1e12) return (v / 1e12).toFixed(2) + 'T';
+      if (a >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+      if (a >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+      if (a >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+      return String(Math.round(v));
+    }
     if (a >= 1e12) return (v / 1e12).toFixed(2) + '万亿';
     if (a >= 1e8) return (v / 1e8).toFixed(2) + '亿';
     if (a >= 1e4) return (v / 1e4).toFixed(2) + '万';
@@ -52,7 +59,7 @@
     help: { w: 700, h: 660 },
     notes: { w: 620, h: 480 }
   };
-  var WIN_TITLE = { heatmap: '市场热力图', cli: 'QuoteTerminal CLI', fund: '个股基本面', news: '新闻阅读', help: '操作说明 · 键盘与鼠标', notes: '个股笔记' };
+  var WIN_TITLE = { heatmap: QTT('市场热力图'), cli: 'QuoteTerminal CLI', fund: QTT('个股基本面'), news: QTT('新闻阅读'), help: QTT('操作说明 · 键盘与鼠标'), notes: QTT('个股笔记') };
 
   /* ---------- 自选股纯文本笔记（localStorage，关闭窗口自动保存） ---------- */
   var LS_NOTES = 'qt.web.notes';
@@ -80,11 +87,11 @@
     if (!code) return;
     NOTES.target = { code: code, name: name || code };
     var text = noteText(code);
-    $('notesTitle').textContent = '笔记 · ' + (name || code) + ' (' + code + ')';
+    $('notesTitle').textContent = QTT('笔记 · ') + (name || code) + ' (' + code + ')';
     $('notesText').value = text;
     $('notesMeta').textContent = text.trim()
-      ? '已有笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除（保存在当前浏览器）'
-      : '新建笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除（保存在当前浏览器）';
+      ? QTT('已有笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除（保存在当前浏览器）')
+      : QTT('新建笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除（保存在当前浏览器）');
     openWindow('notes', $('notesTitle').textContent);
     setTimeout(function () { $('notesText').focus(); }, 30);
   }
@@ -185,11 +192,11 @@
     var fb = $('newsFallback');
     fb.innerHTML = '';
     var t = document.createElement('div'); t.className = 'nf-title'; t.textContent = n.title || '';
-    var m = document.createElement('div'); m.className = 'nf-meta'; m.textContent = (n.time || '') + (n.src ? ' · 来源：' + n.src : '');
+    var m = document.createElement('div'); m.className = 'nf-meta'; m.textContent = (n.time || '') + (n.src ? QTT(' · 来源：') + n.src : '');
     var note = document.createElement('div'); note.className = 'nf-note';
-    note.textContent = n.note || '原文页面限制在窗口内直接显示。下面按钮可在浏览器中打开完整原文（新标签页）。';
+    note.textContent = n.note || QTT('原文页面限制在窗口内直接显示。下面按钮可在浏览器中打开完整原文（新标签页）。');
     var btn = document.createElement('a'); btn.className = 'nf-open'; btn.href = n.url || '#';
-    btn.target = '_blank'; btn.rel = 'noopener noreferrer'; btn.textContent = n.btnText || '在浏览器中阅读原文 ↗';
+    btn.target = '_blank'; btn.rel = 'noopener noreferrer'; btn.textContent = n.btnText || QTT('在浏览器中阅读原文 ↗');
     fb.appendChild(t); fb.appendChild(m); fb.appendChild(note); fb.appendChild(btn);
     $('newsFrame').classList.add('hidden');
     fb.classList.remove('hidden');
@@ -212,7 +219,7 @@
     notes: { read: noteText, has: hasNote, save: function (code, text) { var m = loadNotes(); if (String(text || '').trim()) m[code] = text; else delete m[code]; saveNotes(m); window.dispatchEvent(new CustomEvent('qt:notes-changed', { detail: { code: code } })); } },
     openNews: function (n) {
     var token = ++newsToken;
-    openWindow('news', '新闻阅读 · ' + (n.src || ''));
+    openWindow('news', QTT('新闻阅读 · ') + (n.src || ''));
     var head = $('newsReaderHead');
     head.innerHTML = '<div class="nr-title"></div><div class="nr-meta"></div>';
     head.querySelector('.nr-title').textContent = n.title || '';
@@ -240,8 +247,8 @@
     $('newsOpenLink').href = url || '#';
     showNewsFallback({
       title: title, src: src, url: url,
-      note: note || '该站点限制在窗口内直接显示。点击下方按钮即可在系统浏览器中打开完整页面（新标签页）。',
-      btnText: '在浏览器中打开 ↗'
+      note: note || QTT('该站点限制在窗口内直接显示。点击下方按钮即可在系统浏览器中打开完整页面（新标签页）。'),
+      btnText: QTT('在浏览器中打开 ↗')
     });
   } };
 
@@ -303,7 +310,7 @@
     g.fillStyle = bg; g.fillRect(0, 0, r.width, r.height);
     if (!HEAT.rects.length) {
       g.fillStyle = css('--muted'); g.font = '12px sans-serif'; g.textAlign = 'center';
-      g.fillText('暂无热力图数据', r.width / 2, r.height / 2); return;
+      g.fillText(QTT('暂无热力图数据'), r.width / 2, r.height / 2); return;
     }
     var fg = css('--text');
     HEAT.rects.forEach(function (t, i) {
@@ -344,14 +351,14 @@
       }
     });
     HEAT.data = rows.slice(0, 120);
-    $('heatStatus').textContent = HEAT_LABEL[m] + ' · ' + HEAT.data.length + ' 只 · 本地快照（接口不可用）';
+    $('heatStatus').textContent = HEAT_LABEL[m] + ' · ' + HEAT.data.length + QTT(' 只 · 本地快照（接口不可用）');
     layoutHeat(); drawHeat();
   }
   function loadHeat(force) {
     var m = HEAT.market;
     var src = HEAT_SRC[m];
     var token = ++HEAT.token;
-    $('heatStatus').textContent = '正在加载 ' + HEAT_LABEL[m] + '…';
+    $('heatStatus').textContent = QTT('正在加载 ') + HEAT_LABEL[m] + '…';
     jsonpLoad(src.url, src.gb).then(function (data) {
       if (token !== HEAT.token) return;
       var rows = [];
@@ -375,7 +382,7 @@
       // 按市值排序后取前 120 只（新浪返回已排序，这里再保险一次）
       rows.sort(function (a, b) { return b.cap - a.cap; });
       HEAT.data = rows.slice(0, 120);
-      $('heatStatus').textContent = HEAT_LABEL[m] + ' · ' + HEAT.data.length + ' 只 · 市值比例 · 实时';
+      $('heatStatus').textContent = HEAT_LABEL[m] + ' · ' + HEAT.data.length + QTT(' 只 · 市值比例 · 实时');
       layoutHeat(); drawHeat();
     }).catch(function () {
       if (token !== HEAT.token) return;
@@ -412,8 +419,8 @@
     var tip = $('heatTip');
     if (idx < 0) { tip.classList.add('hidden'); return; }
     var t = HEAT.rects[idx];
-    tip.innerHTML = '<b>' + (t.name || t.code) + '</b> · ' + t.code + '<br>涨跌 <span class="' + cls(t.pct) + '">' +
-      (t.pct > 0 ? '+' : '') + fmt(t.pct) + '%</span><br>市值 ' + compact(t.cap) + (t.sector ? '<br>行业 ' + t.sector : '');
+    tip.innerHTML = '<b>' + (t.name || t.code) + '</b> · ' + t.code + QTT('<br>涨跌 <span class="') + cls(t.pct) + '">' +
+      (t.pct > 0 ? '+' : '') + fmt(t.pct) + QTT('%</span><br>市值 ') + compact(t.cap) + (t.sector ? QTT('<br>行业 ') + t.sector : '');
     tip.classList.remove('hidden');
     tip.style.left = Math.min(clientX - r.left + 12, r.width - 160) + 'px';
     tip.style.top = Math.min(clientY - r.top + 12, r.height - 76) + 'px';
@@ -559,7 +566,7 @@
     return it ? it.v : null;
   }
   function fundMiss(code) {
-    out('本地基本面缓存暂无 ' + code + '，可点右上角「基本面」窗口查看可用标的（当前缓存 ' + Object.keys(FUND).length + ' 只）。', 'muted');
+    out(QTT('本地基本面缓存暂无 ') + code + QTT('，可点右上角「基本面」窗口查看可用标的（当前缓存 ') + Object.keys(FUND).length + QTT(' 只）。'), 'muted');
   }
   // 基本面命令通用渲染（数据源可为本地 FUND 缓存或后端实时抓取，结构一致）
   function renderFundOutput(cmd, code, nm, f, topOnly) {
@@ -567,31 +574,31 @@
     function emit(ids) {
       ids.forEach(function (id) { var it = lineOf(id); if (it) out('  ' + (it.c || id) + ': ' + it.v); });
     }
-    var stamp = f.at ? ('  [缓存时间] ' + new Date(f.at * 1000).toLocaleString('zh-CN')) : null;
+    var stamp = f.at ? (QTT('  [缓存时间] ') + new Date(f.at * 1000).toLocaleString('zh-CN')) : null;
     if (cmd === 'val') {
-      out(nm + ' 估值总览 · 来源 ' + f.src, 'muted');
+      out(nm + QTT(' 估值总览 · 来源 ') + f.src, 'muted');
       emit(['marketcap','enterpriseValue','pe','peForward','ps','pb','pegRatio','evEbitda','evSales']);
     } else if (cmd === 'fa') {
-      out(nm + ' 基本面摘要 · 来源 ' + f.src, 'muted');
+      out(nm + QTT(' 基本面摘要 · 来源 ') + f.src, 'muted');
       emit(['marketcap','pe','pb','roe','roce','fcf','dividendYield']);
     } else if (cmd === 'ro') {
       var ro = lineOf('roe');
-      out(nm + ' ROE（净资产收益率）' + (ro ? '：' + ro.v : '：暂无该字段'));
+      out(nm + QTT(' ROE（净资产收益率）') + (ro ? '：' + ro.v : QTT('：暂无该字段')));
       var roa = lineOf('roa'), roic = lineOf('roic');
       if (roa) out('  ' + (roa.c || 'ROA') + '：' + roa.v);
       if (roic) out('  ' + (roic.c || 'ROIC') + '：' + roic.v);
-      if (!ro) out('  [提示] 数据源无推导值，可稍后用「基本面」窗口更新。', 'muted');
+      if (!ro) out(QTT('  [提示] 数据源无推导值，可稍后用「基本面」窗口更新。'), 'muted');
       stamp = null;
     } else if (cmd === 'roce') {
       var rc = lineOf('roce') || lineOf('roic');
-      out(nm + ' ROCE（投入资本回报率）' + (rc ? '：' + rc.v : '：暂无该字段'));
+      out(nm + QTT(' ROCE（投入资本回报率）') + (rc ? '：' + rc.v : QTT('：暂无该字段')));
       stamp = null;
     } else if (cmd === 'hold') {
-      out(nm + ' 股东结构 · 来源 ' + f.src, 'muted');
+      out(nm + QTT(' 股东结构 · 来源 ') + f.src, 'muted');
       emit(topOnly ? ['sharesInsiders','sharesInstitutions','sharesOutClass']
                    : ['sharesOutClass','sharesout','sharesInsiders','sharesInstitutions','float','sharesgrowthyoy']);
     } else if (cmd === 'inst') {
-      out(nm + ' 机构/股东持仓 · 来源 ' + f.src, 'muted');
+      out(nm + QTT(' 机构/股东持仓 · 来源 ') + f.src, 'muted');
       emit(['sharesInstitutions','sharesInsiders','sharesout','shortFloat','shortRatio']);
     }
     if (stamp) out(stamp, 'muted');
@@ -600,12 +607,12 @@
   function fetchFundRender(cmd, code, nm, topOnly) {
     var f = FUND[code];
     if (f && (f.fields || []).length) return renderFundOutput(cmd, code, nm, f, topOnly);
-    out('  ↳ 正在抓取 ' + code + ' 的基本面数据…', 'muted');
+    out(QTT('  ↳ 正在抓取 ') + code + QTT(' 的基本面数据…'), 'muted');
     QT.api.fundamentals(code, function (err, j) {
       if (err || !j || !j.data || !(j.data.fields || []).length) {
         var msg = String((err && err.message) || '');
-        out('  未能获取 ' + code + ' 的基本面' + (/403|forbidden/i.test(msg) ? '（数据源暂不可达）' : '') + '。', 'muted');
-        out('  提示：可点顶部「基本面」窗口查看，或稍后重试（本地缓存 ' + Object.keys(FUND).length + ' 只可离线查询）。', 'muted');
+        out(QTT('  未能获取 ') + code + QTT(' 的基本面') + (/403|forbidden/i.test(msg) ? QTT('（数据源暂不可达）') : '') + '。', 'muted');
+        out(QTT('  提示：可点顶部「基本面」窗口查看，或稍后重试（本地缓存 ') + Object.keys(FUND).length + QTT(' 只可离线查询）。'), 'muted');
         return;
       }
       var d = j.data;
@@ -615,27 +622,27 @@
   }
   function cmdHelp() {
     [
-      'QuoteTerminal Web CLI · 本地数据 + 浏览器直连行情',
+      QTT('QuoteTerminal Web CLI · 本地数据 + 浏览器直连行情'),
       '',
-      '  q / quote SYM        实时报价（价/涨跌/量/额/PE/市值）',
-      '  val SYM              估值：PE / PB / 市值 / PS / EV',
-      '  fa SYM               基本面摘要（估值/盈利/股息/评级）',
-      '  ro SYM               ROE（净资产收益率）',
-      '  roce SYM             ROCE（投入资本回报率）',
-      '  mc SYM               市值',
-      '  pe SYM [--ttm|--static]   市盈率 / 市净率',
-      '  hold SYM [--top]     股东结构（--top 只看主要股东）',
-      '  inst SYM             机构持仓',
-      '  news SYM             个股新闻',
-      '  kline SYM [--period day|week|month] [--limit N]   K线',
-      '  ta SYM               技术指标 MA / MACD / KDJ / RSI',
-      '  watch                自选股总览',
-      '  log                  数据源诊断',
-      '  help / clear         帮助 / 清屏',
+      QTT('  q / quote SYM        实时报价（价/涨跌/量/额/PE/市值）'),
+      QTT('  val SYM              估值：PE / PB / 市值 / PS / EV'),
+      QTT('  fa SYM               基本面摘要（估值/盈利/股息/评级）'),
+      QTT('  ro SYM               ROE（净资产收益率）'),
+      QTT('  roce SYM             ROCE（投入资本回报率）'),
+      QTT('  mc SYM               市值'),
+      QTT('  pe SYM [--ttm|--static]   市盈率 / 市净率'),
+      QTT('  hold SYM [--top]     股东结构（--top 只看主要股东）'),
+      QTT('  inst SYM             机构持仓'),
+      QTT('  news SYM             个股新闻'),
+      QTT('  kline SYM [--period day|week|month] [--limit N]   K线'),
+      QTT('  ta SYM               技术指标 MA / MACD / KDJ / RSI'),
+      QTT('  watch                自选股总览'),
+      QTT('  log                  数据源诊断'),
+      QTT('  help / clear         帮助 / 清屏'),
       '',
-      'SYM 可写代码（hk00700 / sh600519 / usAAPL）、裸代码（00700 / 000651 / TSLA）或名称（腾讯 / 格力电器）。',
-      '别名：q=quote val=valuation fa=fund/fundamentals ro=roe roce=roic mc=cap/marketcap hold=shareholders inst=institution ta=tech watch=w/list。',
-      'Tab 键填入最近悬停/当前自选股代码。'
+      QTT('SYM 可写代码（hk00700 / sh600519 / usAAPL）、裸代码（00700 / 000651 / TSLA）或名称（腾讯 / 格力电器）。'),
+      QTT('别名：q=quote val=valuation fa=fund/fundamentals ro=roe roce=roic mc=cap/marketcap hold=shareholders inst=institution ta=tech watch=w/list。'),
+      QTT('Tab 键填入最近悬停/当前自选股代码。')
     ].forEach(function (l) { out(l, 'muted'); });
   }
   function runCLI(raw) {
@@ -666,7 +673,7 @@
     if (cmd === 'log') return cmdLog();
     if (cmd === 'watch') {
       var wl = QT.watchlist ? QT.watchlist() : [];
-      out('自选股 ' + wl.length + ' 只', 'muted');
+      out(QTT('自选股 ') + wl.length + QTT(' 只'), 'muted');
       wl.forEach(function (w) {
         var x = APP[w.code] || {};
         out('  ' + w.code.padEnd(10) + (x.name || w.name || '').padEnd(14) + fmt(x.price).padStart(10) + '  ' + ((x.change_percent > 0 ? '+' : '') + fmt(x.change_percent) + '%').padStart(9), cls(x.change));
@@ -675,53 +682,53 @@
     }
     var SYM_CMDS = ['q','val','fa','ro','roce','mc','pe','hold','inst','news','kline','ta'];
     if (SYM_CMDS.indexOf(cmd) < 0) {
-      out('未知命令：' + rawCmd + '（输入 help 查看可用命令）', 'muted'); return;
+      out(QTT('未知命令：') + rawCmd + QTT('（输入 help 查看可用命令）'), 'muted'); return;
     }
-    if (!symArg) { out('缺少标的：例 ' + rawCmd + ' 00700', 'muted'); return; }
+    if (!symArg) { out(QTT('缺少标的：例 ') + rawCmd + ' 00700', 'muted'); return; }
 
     // 解析标的：本地池 / 裸代码 / 远端词表；再按需补齐行情/K线/新闻，支持非自选、非本地池股票
     function renderForCode(code) {
-      if (!code) { out('未找到标的：' + symArg + '（可写 sh/sz/hk/us 代码、裸代码或名称）', 'muted'); return; }
+      if (!code) { out(QTT('未找到标的：') + symArg + QTT('（可写 sh/sz/hk/us 代码、裸代码或名称）'), 'muted'); return; }
       var q = APP[code] || (QT.quotes ? QT.quotes()[code] : null) || {};
       var nm = q.name || code;
       if (cmd === 'q') {
         out(nm + ' (' + code + ')', 'muted');
-        out('  现价 ' + fmt(q.price) + '   涨跌 ' + (q.change > 0 ? '+' : '') + fmt(q.change) + ' / ' + (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%', cls(q.change));
-        out('  今开 ' + fmt(q.open) + '  最高 ' + fmt(q.high) + '  最低 ' + fmt(q.low) + '  昨收 ' + fmt(q.prev_close), '');
-        out('  成交量 ' + compact(q.volume) + '  成交额 ' + compact(q.amount) + '  时间 ' + (q.time || '—'), 'muted');
-        out('  [来源] 腾讯公开行情接口 · ' + (window.QT_SEED || {}).source, 'muted');
+        out(QTT('  现价 ') + fmt(q.price) + QTT('   涨跌 ') + (q.change > 0 ? '+' : '') + fmt(q.change) + ' / ' + (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%', cls(q.change));
+        out(QTT('  今开 ') + fmt(q.open) + QTT('  最高 ') + fmt(q.high) + QTT('  最低 ') + fmt(q.low) + QTT('  昨收 ') + fmt(q.prev_close), '');
+        out(QTT('  成交量 ') + compact(q.volume) + QTT('  成交额 ') + compact(q.amount) + QTT('  时间 ') + (q.time || '—'), 'muted');
+        out(QTT('  [来源] 腾讯公开行情接口 · ') + (window.QT_SEED || {}).source, 'muted');
       } else if (cmd === 'kline') {
         var rawBars = (QT.klines && QT.klines(code)) || [];
         var bars = cliAggregate(rawBars, period);
-        if (!bars.length) { out('本地暂无 ' + code + ' 的 K 线数据', 'muted'); return; }
-        var label = period === 'week' ? '周K' : (period === 'month' ? '月K' : '日K');
-        out(nm + ' 最近 ' + Math.min(limit, bars.length) + ' 根' + label + '（前复权）', 'muted');
+        if (!bars.length) { out(QTT('本地暂无 ') + code + QTT(' 的 K 线数据'), 'muted'); return; }
+        var label = period === 'week' ? QTT('周K') : (period === 'month' ? QTT('月K') : QTT('日K'));
+        out(nm + QTT(' 最近 ') + Math.min(limit, bars.length) + QTT(' 根') + label + QTT('（前复权）'), 'muted');
         bars.slice(-limit).forEach(function (b) {
-          out('  ' + b.date + '  开 ' + fmt(b.open) + '  高 ' + fmt(b.high) + '  低 ' + fmt(b.low) + '  收 ' + fmt(b.close) + '  量 ' + compact(b.volume), cls(b.close - b.open));
+          out('  ' + b.date + QTT('  开 ') + fmt(b.open) + QTT('  高 ') + fmt(b.high) + QTT('  低 ') + fmt(b.low) + QTT('  收 ') + fmt(b.close) + QTT('  量 ') + compact(b.volume), cls(b.close - b.open));
         });
-        out('  [来源] 腾讯财经 K 线 · 浏览器拉取缓存', 'muted');
+        out(QTT('  [来源] 腾讯财经 K 线 · 浏览器拉取缓存'), 'muted');
       } else if (cmd === 'ta') {
         var tb = (QT.klines && QT.klines(code)) || [];
-        if (tb.length < 20) { out('K 线数据不足（需 ≥20 根），暂无法计算技术指标', 'muted'); return; }
+        if (tb.length < 20) { out(QTT('K 线数据不足（需 ≥20 根），暂无法计算技术指标'), 'muted'); return; }
         var t = cliTA(tb);
-        out(nm + ' 技术指标 · 基于 ' + tb.length + ' 根日K', 'muted');
+        out(nm + QTT(' 技术指标 · 基于 ') + tb.length + QTT(' 根日K'), 'muted');
         out('  MA5 ' + fmt(t.ma5) + '   MA10 ' + fmt(t.ma10) + '   MA20 ' + fmt(t.ma20));
-        out('  MACD  DIF ' + fmt(t.dif) + '   DEA ' + fmt(t.dea) + '   柱 ' + fmt(t.macd), cls(t.macd));
+        out('  MACD  DIF ' + fmt(t.dif) + '   DEA ' + fmt(t.dea) + QTT('   柱 ') + fmt(t.macd), cls(t.macd));
         out('  KDJ   K ' + fmt(t.k) + '   D ' + fmt(t.d) + '   J ' + fmt(t.j));
-        out('  RSI(14) ' + fmt(t.rsi) + '   最新收盘 ' + fmt(t.close));
-        out('  [来源] 浏览器 K 线本地计算（对齐本地 app 指标口径）', 'muted');
+        out('  RSI(14) ' + fmt(t.rsi) + QTT('   最新收盘 ') + fmt(t.close));
+        out(QTT('  [来源] 浏览器 K 线本地计算（对齐本地 app 指标口径）'), 'muted');
       } else if (cmd === 'news') {
         var ns = (QT.news && QT.news(code)) || [];
-        out(nm + ' 相关新闻 ' + ns.length + ' 条', 'muted');
+        out(nm + QTT(' 相关新闻 ') + ns.length + QTT(' 条'), 'muted');
         ns.slice(0, 8).forEach(function (n) { out('  ' + n.time + '  ' + n.title, ''); });
-        if (!ns.length) out('  暂无新闻', 'muted');
+        if (!ns.length) out(QTT('  暂无新闻'), 'muted');
       } else if (cmd === 'mc') {
         var mcField = fundField(code, 'marketcap');
-        out(nm + ' 市值 ' + (mcField || (q.market_cap ? compact(num(q.market_cap) * 1e8) : '—')) + (mcField ? '' : '（行情快照口径）'));
+        out(nm + QTT(' 市值 ') + (mcField || (q.market_cap ? compact(num(q.market_cap) * 1e8) : '—')) + (mcField ? '' : QTT('（行情快照口径）')));
       } else if (cmd === 'pe') {
         var peField = fundField(code, 'pe'), pbField = fundField(code, 'pb');
         var peVal = peField || (peMode === 'static' ? q.pe_static : q.pe_ratio);
-        out(nm + ' 市盈率' + (peMode === 'ttm' ? '(TTM)' : (peMode === 'static' ? '(静态)' : '')) + ' ' + fmt(peVal || q.pe_ratio) + '   市净率 ' + fmt(pbField || q.pb_ratio));
+        out(nm + QTT(' 市盈率') + (peMode === 'ttm' ? '(TTM)' : (peMode === 'static' ? QTT('(静态)') : '')) + ' ' + fmt(peVal || q.pe_ratio) + QTT('   市净率 ') + fmt(pbField || q.pb_ratio));
       } else if (cmd === 'val' || cmd === 'fa' || cmd === 'ro' || cmd === 'roce' || cmd === 'hold' || cmd === 'inst') {
         return fetchFundRender(cmd, code, nm, topOnly);
       }
@@ -740,11 +747,11 @@
     }
   }
   function cmdLog() {
-    out('QuoteTerminal Web CLI · 数据源诊断', 'muted');
-    out('  行情 / K线 / 新闻：腾讯公开接口（同源代理 + 浏览器直连回退）', 'muted');
-    out('  基本面缓存：' + Object.keys(FUND).length + ' 只（顶部「基本面」窗口可查询更多）', 'muted');
-    out('  本地股票池：' + Object.keys(APP).length + ' 只 · 自选：' + (QT.watchlist ? QT.watchlist().length : 0) + ' 只', 'muted');
-    out('  说明：网页版无本地 refresher 日志，数据异常时可用刷新按钮或检查网络。', 'muted');
+    out(QTT('QuoteTerminal Web CLI · 数据源诊断'), 'muted');
+    out(QTT('  行情 / K线 / 新闻：腾讯公开接口（同源代理 + 浏览器直连回退）'), 'muted');
+    out(QTT('  基本面缓存：') + Object.keys(FUND).length + QTT(' 只（顶部「基本面」窗口可查询更多）'), 'muted');
+    out(QTT('  本地股票池：') + Object.keys(APP).length + QTT(' 只 · 自选：') + (QT.watchlist ? QT.watchlist().length : 0) + QTT(' 只'), 'muted');
+    out(QTT('  说明：网页版无本地 refresher 日志，数据异常时可用刷新按钮或检查网络。'), 'muted');
   }
   // CLI Tab 代码补全：用「悬停代码暂存区 / 当前代码」填入符号位，对齐本地 CliCompletion。
   var NO_SYMBOL_CMDS = { help: 1, '?': 1, h: 1, clear: 1, cls: 1, log: 1, logs: 1, watch: 1, w: 1, list: 1 };
@@ -779,25 +786,25 @@
     else if (e.key === 'Tab') { e.preventDefault(); cliTabComplete(); }
   });
   $('cliOutput').addEventListener('click', function () { $('cliInput').focus(); });
-  out('QuoteTerminal Web CLI 已就绪。输入 help 查看命令。', 'muted');
+  out(QTT('QuoteTerminal Web CLI 已就绪。输入 help 查看命令。'), 'muted');
 
   /* ---------- 基本面窗口 ---------- */
   var SECTIONS = [
-    ['估值总览', ['marketcap', 'enterpriseValue', 'pe', 'peForward', 'ps', 'pb', 'ptbvRatio', 'pfcf', 'pocf', 'pegRatio', 'evEarnings', 'evSales', 'evEbitda', 'evFcf']],
-    ['盈利能力', ['roe', 'roce', 'roic', 'roa', 'wacc', 'grossMargin', 'operatingMargin', 'pretaxMargin', 'profitMargin', 'ebitdaMargin', 'fcfMargin']],
-    ['财务健康', ['currentRatio', 'quickRatio', 'debtEquity', 'debtEbitda', 'interestCoverage', 'altmanZ', 'piotroskiF']],
-    ['分析师预期', ['priceTarget', 'analystRatings', 'analystCount', 'revenue3y', 'eps3y']],
-    ['利润表', ['revenue', 'gp', 'opinc', 'pretax', 'netinc', 'ebitda', 'eps']],
-    ['资产负债表', ['totalcash', 'debt', 'netcash', 'equity', 'bvps']],
-    ['现金流量', ['ncfo', 'capex', 'fcf', 'fcfps']],
-    ['股息与回报', ['dps', 'dividendYield', 'dividendGrowth', 'payoutRatio', 'buybackYield', 'fcfYield']],
-    ['股价统计', ['beta', 'ch1y', 'sma50', 'sma200', 'rsi']],
-    ['股本结构', ['sharesOutClass', 'sharesout', 'sharesInsiders', 'sharesInstitutions', 'float']],
-    ['重要日期', ['earningsdate', 'exdivdate', 'lastSplitDate']]
+    [QTT('估值总览'), ['marketcap', 'enterpriseValue', 'pe', 'peForward', 'ps', 'pb', 'ptbvRatio', 'pfcf', 'pocf', 'pegRatio', 'evEarnings', 'evSales', 'evEbitda', 'evFcf']],
+    [QTT('盈利能力'), ['roe', 'roce', 'roic', 'roa', 'wacc', 'grossMargin', 'operatingMargin', 'pretaxMargin', 'profitMargin', 'ebitdaMargin', 'fcfMargin']],
+    [QTT('财务健康'), ['currentRatio', 'quickRatio', 'debtEquity', 'debtEbitda', 'interestCoverage', 'altmanZ', 'piotroskiF']],
+    [QTT('分析师预期'), ['priceTarget', 'analystRatings', 'analystCount', 'revenue3y', 'eps3y']],
+    [QTT('利润表'), ['revenue', 'gp', 'opinc', 'pretax', 'netinc', 'ebitda', 'eps']],
+    [QTT('资产负债表'), ['totalcash', 'debt', 'netcash', 'equity', 'bvps']],
+    [QTT('现金流量'), ['ncfo', 'capex', 'fcf', 'fcfps']],
+    [QTT('股息与回报'), ['dps', 'dividendYield', 'dividendGrowth', 'payoutRatio', 'buybackYield', 'fcfYield']],
+    [QTT('股价统计'), ['beta', 'ch1y', 'sma50', 'sma200', 'rsi']],
+    [QTT('股本结构'), ['sharesOutClass', 'sharesout', 'sharesInsiders', 'sharesInstitutions', 'float']],
+    [QTT('重要日期'), ['earningsdate', 'exdivdate', 'lastSplitDate']]
   ];
   function updateFundCount(shown, total) {
     var el = $('fundCount');
-    if (el) el.textContent = shown === total ? (total + ' 项') : (shown + ' / ' + total + ' 项');
+    if (el) el.textContent = shown === total ? (total + QTT(' 项')) : (shown + ' / ' + total + QTT(' 项'));
   }
   // 共用：把 f.fields 按 SECTIONS 分组渲染进 box；query 按中文名/id/值过滤（同本地 app）。
   function renderFundFields(box, f, query) {
@@ -836,11 +843,11 @@
     total += restAll.length;
     var rest = restAll.filter(match);
     shown += rest.length;
-    drawSec('其它', rest);
+    drawSec(QTT('其它'), rest);
     if (!shown && q) {
       var empty = document.createElement('div');
       empty.className = 'fund-empty';
-      empty.textContent = '没有匹配「' + query + '」的字段';
+      empty.textContent = QTT('没有匹配「') + query + QTT('」的字段');
       box.appendChild(empty);
     }
     updateFundCount(shown, total);
@@ -849,19 +856,19 @@
   function renderFundSnapshot(box, q, code) {
     var meta = document.createElement('div');
     meta.className = 'fund-meta';
-    meta.textContent = '实时快照 · 关键指标（后端代理暂不可用）';
+    meta.textContent = QTT('实时快照 · 关键指标（后端代理暂不可用）');
     box.appendChild(meta);
     var s = document.createElement('div'); s.className = 'fund-sec';
-    var h = document.createElement('h4'); h.textContent = '行情与估值'; s.appendChild(h);
+    var h = document.createElement('h4'); h.textContent = QTT('行情与估值'); s.appendChild(h);
     var grid = document.createElement('div'); grid.className = 'fund-grid';
     var snap = [
-      ['最新价', q.price ? fmt(q.price) : '—'],
-      ['涨跌幅', q.change_percent ? (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%' : '—'],
-      ['市盈率 TTM', q.pe_ratio > 0 ? fmt(q.pe_ratio) : '—'],
-      ['市净率 PB', q.pb_ratio > 0 ? fmt(q.pb_ratio) : '—'],
-      ['总市值', q.market_cap > 0 ? compact(q.market_cap * 1e8) : '—'],
-      ['换手率', q.turnover_rate > 0 ? fmt(q.turnover_rate) + '%' : '—'],
-      ['更新时间', q.time || '—']
+      [QTT('最新价'), q.price ? fmt(q.price) : '—'],
+      [QTT('涨跌幅'), q.change_percent ? (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%' : '—'],
+      [QTT('市盈率 TTM'), q.pe_ratio > 0 ? fmt(q.pe_ratio) : '—'],
+      [QTT('市净率 PB'), q.pb_ratio > 0 ? fmt(q.pb_ratio) : '—'],
+      [QTT('总市值'), q.market_cap > 0 ? compact(q.market_cap * 1e8) : '—'],
+      [QTT('换手率'), q.turnover_rate > 0 ? fmt(q.turnover_rate) + '%' : '—'],
+      [QTT('更新时间'), q.time || '—']
     ];
     snap.forEach(function (kv) {
       var it = document.createElement('div'); it.className = 'fund-item';
@@ -873,7 +880,7 @@
     updateFundCount(snap.length, snap.length);
     var d = document.createElement('div');
     d.className = 'fund-empty';
-    d.innerHTML = '后端代理暂不可用，无法抓取完整基本面。<br>可右上角「在浏览器中打开 ↗」或用右键菜单查看完整数据。';
+    d.innerHTML = QTT('后端代理暂不可用，无法抓取完整基本面。<br>可右上角「在浏览器中打开 ↗」或用右键菜单查看完整数据。');
     box.appendChild(d);
   }
   var fundToken = 0;
@@ -904,7 +911,7 @@
     var q = APP[code] || {};
     var f = FUND[code];
     var token = ++fundToken;
-    var title = '基本面 · ' + (q.name || f && f.name || code) + ' (' + code + ')';
+    var title = QTT('基本面 · ') + (q.name || f && f.name || code) + ' (' + code + ')';
     $('fundTitle').textContent = title;
     var box = $('fundBody');
     box.innerHTML = '';
@@ -912,11 +919,11 @@
     fundData = null; fundMetaText = ''; fundQuery = '';
     var search = $('fundSearch');
     search.value = ''; search.disabled = false;
-    search.placeholder = '筛选字段，如 PE、ROE、市值、营收…';
+    search.placeholder = QTT('筛选字段，如 PE、ROE、市值、营收…');
     if (f) {
       // 命中本地缓存：直接渲染
       fundData = f;
-      fundMetaText = '来源 ' + f.src + ' · 缓存 ' + new Date(f.at * 1000).toLocaleString('zh-CN') + ' · ' + f.fields.length + ' 项';
+      fundMetaText = QTT('来源 ') + f.src + QTT(' · 缓存 ') + new Date(f.at * 1000).toLocaleString('zh-CN') + ' · ' + f.fields.length + QTT(' 项');
       addFundMeta(box);
       renderFundFields(box, f, '');
       return;
@@ -924,7 +931,7 @@
     // 无缓存：调后端代理抓取
     var loading = document.createElement('div');
     loading.className = 'fund-empty';
-    loading.textContent = '正在通过后端代理抓取 ' + code + ' 的完整基本面…';
+    loading.textContent = QTT('正在通过后端代理抓取 ') + code + QTT(' 的完整基本面…');
     box.appendChild(loading);
     // 统一走 QT.api（自动附带 sharecode，代理不可达时由契约层统一降级）
     QT.api.fundamentals(code, function (err, j) {
@@ -933,14 +940,14 @@
         fundData = null;
         search.disabled = true;
         search.value = '';
-        search.placeholder = '快照模式不支持字段筛选';
+        search.placeholder = QTT('快照模式不支持字段筛选');
         box.innerHTML = '';
         renderFundSnapshot(box, q, code);
         return;
       }
       fundData = j.data;
-      fundMetaText = '来源 ' + j.data.src + ' · ' + (j.cached ? '缓存' : '实时抓取') + ' · ' +
-        new Date(j.data.at * 1000).toLocaleString('zh-CN') + ' · ' + j.data.fields.length + ' 项';
+      fundMetaText = QTT('来源 ') + j.data.src + ' · ' + (j.cached ? QTT('缓存') : QTT('实时抓取')) + ' · ' +
+        new Date(j.data.at * 1000).toLocaleString('zh-CN') + ' · ' + j.data.fields.length + QTT(' 项');
       rerenderFund();
     });
   }

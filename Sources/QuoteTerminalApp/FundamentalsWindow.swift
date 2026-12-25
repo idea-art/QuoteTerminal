@@ -9,6 +9,7 @@ import Core
 // 不再使用 WebView —— 秒开、离线可读、无广告与付费墙干扰。
 
 struct FundamentalsView: View {
+    @ObservedObject private var l10n = L10n.shared
     let code: String
     let name: String
 
@@ -16,7 +17,7 @@ struct FundamentalsView: View {
     @State private var sections: [FundamentalsData.Section] = []
     @State private var query = ""
     @State private var loading = false
-    @State private var status = "读取本地缓存…"
+    @State private var status = L10n.t("读取本地缓存…")
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: ChartPalette { colorScheme == .dark ? .dark : .light }
@@ -42,13 +43,14 @@ struct FundamentalsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let _ = l10n.resolved
+        return VStack(spacing: 0) {
             header
             Divider()
             if loading && snapshot == nil {
-                ProgressView("正在抓取基本面数据…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(L10n.t("正在抓取基本面数据…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let snap = snapshot, snap.fields.isEmpty {
-                Text("该标的暂无基本面数据").foregroundStyle(.secondary)
+                Text(L10n.t("该标的暂无基本面数据")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 table
@@ -69,18 +71,18 @@ struct FundamentalsView: View {
                     Text(name).font(.system(size: 15, weight: .semibold))
                     Text(code.uppercased()).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                Text("基本面总览 · 数据源 stockanalysis.com（本地缓存）"
-                     + (snapshot?.primary.map { " · AH 对应 \($0)" } ?? ""))
+                Text(L10n.t("基本面总览 · 数据源 stockanalysis.com（本地缓存）")
+                     + (snapshot?.primary.map { L10n.t(" · AH 对应 %@", String(describing: ($0))) } ?? ""))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
             }
             Spacer()
-            TextField("筛选字段", text: $query)
+            TextField(L10n.t("筛选字段"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)
             Button {
                 Task { await load(force: true) }
             } label: {
-                Label("刷新", systemImage: "arrow.clockwise")
+                Label(L10n.t("刷新"), systemImage: "arrow.clockwise")
             }
             .buttonStyle(.borderless)
             .disabled(loading)
@@ -146,7 +148,7 @@ struct FundamentalsView: View {
                 .monospacedDigit()
                 .foregroundStyle(valueColor(f))
                 .multilineTextAlignment(.trailing)
-                .help(f.precise.map { "精确值：\($0)" } ?? f.titleEN)
+                .help(f.precise.map { L10n.t("精确值：%@", String(describing: ($0))) } ?? f.titleEN)
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
         .frame(minHeight: 28)
@@ -170,13 +172,13 @@ struct FundamentalsView: View {
             Text(status).font(.system(size: 10)).foregroundStyle(.secondary)
             Spacer()
             if let snap = snapshot {
-                Text("更新于 \(timeText(snap.fetchedAt)) · \(snap.fields.count) 项")
+                Text(L10n.t("更新于 %@ · %@ 项", String(describing: (timeText(snap.fetchedAt))), String(describing: (snap.fields.count))))
                     .font(.system(size: 10)).monospacedDigit().foregroundStyle(.tertiary)
             }
             if let url = snapshot?.primary.flatMap({ StockAnalysisLink.url(for: $0) })
                 ?? StockAnalysisLink.statisticsURL(for: code) {
-                Button("查看网页") {
-                    ExternalWebWindowManager.shared.open(url: url, title: "\(name) · 基本面网页")
+                Button(L10n.t("查看网页")) {
+                    ExternalWebWindowManager.shared.open(url: url, title: L10n.t("%@ · 基本面网页", String(describing: (name))))
                 }
                 .buttonStyle(.borderless)
                 .font(.system(size: 10))
@@ -197,20 +199,20 @@ struct FundamentalsView: View {
         if let cached = FundamentalsCache.shared.cached(for: code) {
             snapshot = cached
             sections = FundamentalsData.sections(cached)
-            status = force ? "正在更新…" : "已显示本地缓存"
+            status = force ? L10n.t("正在更新…") : L10n.t("已显示本地缓存")
         }
         guard force || FundamentalsCache.shared.isStale(code) else {
-            if snapshot != nil { status = "本地缓存为最新" }
+            if snapshot != nil { status = L10n.t("本地缓存为最新") }
             return
         }
         loading = true
-        status = "正在增量更新…"
+        status = L10n.t("正在增量更新…")
         if let fresh = await FundamentalsCache.shared.refresh(code: code, name: name, force: force) {
             snapshot = fresh
             sections = FundamentalsData.sections(fresh)
-            status = "更新完成"
+            status = L10n.t("更新完成")
         } else {
-            status = snapshot == nil ? "抓取失败，请检查网络" : "更新失败，显示缓存数据"
+            status = snapshot == nil ? L10n.t("抓取失败，请检查网络") : L10n.t("更新失败，显示缓存数据")
         }
         loading = false
     }
@@ -228,7 +230,7 @@ final class FundamentalsWindowController: NSWindowController, NSWindowDelegate {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 680),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
-        win.title = "\(name) · 基本面"
+        win.title = L10n.t("%@ · 基本面", String(describing: (name)))
         win.contentMinSize = NSSize(width: 620, height: 440)
         win.center()
         super.init(window: win)

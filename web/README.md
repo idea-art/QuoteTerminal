@@ -35,6 +35,7 @@ To put it behind a reverse proxy or a share link, forward `/` and `/api/*` to th
 - **Notes** — plain-text notes per symbol, opened from the watchlist context menu or the notebook icon at the top-left of the chart header. Clicking the red close button or pressing `Esc` saves automatically; reopening loads the saved text. Symbols with notes show a highlighted notebook icon after their name in the watchlist. Notes live in this browser's `localStorage` (`qt.web.notes`).
 - **Live status** — top-bar badge shows `实时` / `直连` / `延时` / `离线` based on feed freshness and failed polls, with a manual refresh button and a 5-second quote poll.
 - **Themes & mobile** — light/dark themes and a compact layout below phone widths; hover overlays are disabled on touch devices.
+- **Bilingual UI (中文 / English)** — follows the browser language by default; the top-bar `EN` / `中` button switches menus, labels, help, CLI output, heatmap text, and fundamentals field labels, persisting the choice in `localStorage` (`qt.web.lang`).
 
 ## Data and caching
 

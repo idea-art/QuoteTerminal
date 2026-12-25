@@ -136,19 +136,19 @@ struct DraggableToolbar: View {
     private func helpText(_ tool: ToolbarTool, active: Bool) -> String {
         switch tool {
         case .rank:
-            return "市场排行榜 · A股 / 港股 / 美股\n"
-                + "点击图标打开 · Esc 关闭窗口\n"
-                + "窗口内：↑↓ 选中 · Enter 打开"
+            return L10n.t("市场排行榜 · A股 / 港股 / 美股\n")
+                + L10n.t("点击图标打开 · Esc 关闭窗口\n")
+                + L10n.t("窗口内：↑↓ 选中 · Enter 打开")
         case .cli:
             return active
-                ? "关闭命令行，返回 K线行情\n快捷键 T 或 Esc 收起"
-                : "打开 CLI 命令工作区\n快捷键 T 呼出 · ↑↓ 历史命令\nTab 用悬停自选股的规范代码补全输入行"
+                ? L10n.t("关闭命令行，返回 K线行情\n快捷键 T 或 Esc 收起")
+                : L10n.t("打开 CLI 命令工作区\n快捷键 T 呼出 · ↑↓ 历史命令\nTab 用悬停自选股的规范代码补全输入行")
         case .marketNews:
             return active
-                ? "关闭市场新闻，返回 K线行情\n快捷键 N 或 Esc 收起"
-                : "打开市场新闻 · MSN 财经\n快捷键 N 呼出 · 窗口内 ↑↓ 选中 · Enter 打开正文"
+                ? L10n.t("关闭市场新闻，返回 K线行情\n快捷键 N 或 Esc 收起")
+                : L10n.t("打开市场新闻 · MSN 财经\n快捷键 N 呼出 · 窗口内 ↑↓ 选中 · Enter 打开正文")
         case .help:
-            return "快捷键与操作说明\n点击图标打开 · Esc 关闭"
+            return L10n.t("快捷键与操作说明\n点击图标打开 · Esc 关闭")
         }
     }
 }

@@ -12,12 +12,12 @@ enum WatchlistFileActions {
     static func exportWatchlist() {
         let items = BridgeStore.shared.watchlist
         guard !items.isEmpty else {
-            alert(title: "没有可导出的自选股", message: "当前自选列表为空，请先添加自选股。")
+            alert(title: L10n.t("没有可导出的自选股"), message: L10n.t("当前自选列表为空，请先添加自选股。"))
             return
         }
         let panel = NSSavePanel()
-        panel.title = "导出自选股（XML）"
-        panel.nameFieldLabel = "保存为："
+        panel.title = L10n.t("导出自选股（XML）")
+        panel.nameFieldLabel = L10n.t("保存为：")
         panel.allowedContentTypes = [.xml]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
@@ -32,10 +32,10 @@ enum WatchlistFileActions {
             UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: dirKey)
             do {
                 try WatchlistXML.write(items: items, to: url)
-                info(title: "导出成功",
-                     message: "已将 \(items.count) 只自选股导出到：\n\(url.lastPathComponent)")
+                info(title: L10n.t("导出成功"),
+                     message: L10n.t("已将 %@ 只自选股导出到：\n%@", String(describing: (items.count)), String(describing: (url.lastPathComponent))))
             } catch {
-                alert(title: "导出失败", message: error.localizedDescription)
+                alert(title: L10n.t("导出失败"), message: error.localizedDescription)
             }
         }
     }
@@ -44,8 +44,8 @@ enum WatchlistFileActions {
 
     static func importWatchlist() {
         let panel = NSOpenPanel()
-        panel.title = "导入自选股（XML）"
-        panel.prompt = "导入"
+        panel.title = L10n.t("导入自选股（XML）")
+        panel.prompt = L10n.t("导入")
         panel.allowedContentTypes = [.xml, .plainText]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -60,25 +60,25 @@ enum WatchlistFileActions {
                 let data = try Data(contentsOf: url)
                 let doc = try WatchlistXML.parse(data: data)
                 guard !doc.items.isEmpty else {
-                    alert(title: "未找到自选股", message: "该 XML 文件中没有有效的自选股条目。")
+                    alert(title: L10n.t("未找到自选股"), message: L10n.t("该 XML 文件中没有有效的自选股条目。"))
                     return
                 }
                 confirmImport(items: doc.items, fileName: url.lastPathComponent)
             } catch {
-                alert(title: "导入失败", message: error.localizedDescription)
+                alert(title: L10n.t("导入失败"), message: error.localizedDescription)
             }
         }
     }
 
     private static func confirmImport(items: [WatchItem], fileName: String) {
         let a = NSAlert()
-        a.messageText = "导入自选股"
-        a.informativeText = "「\(fileName)」中包含 \(items.count) 只自选股。\n\n"
-            + "「合并追加」保留当前列表并补入新标的（按代码去重）；\n"
-            + "「替换现有」用文件中的清单替换当前自选列表。"
-        a.addButton(withTitle: "合并追加")
-        a.addButton(withTitle: "替换现有")
-        a.addButton(withTitle: "取消")
+        a.messageText = L10n.t("导入自选股")
+        a.informativeText = L10n.t("「%@」中包含 %@ 只自选股。\n\n", String(describing: (fileName)), String(describing: (items.count)))
+            + L10n.t("「合并追加」保留当前列表并补入新标的（按代码去重）；\n")
+            + L10n.t("「替换现有」用文件中的清单替换当前自选列表。")
+        a.addButton(withTitle: L10n.t("合并追加"))
+        a.addButton(withTitle: L10n.t("替换现有"))
+        a.addButton(withTitle: L10n.t("取消"))
         a.alertStyle = .informational
         let r = a.runModal()
         switch r {
@@ -95,10 +95,10 @@ enum WatchlistFileActions {
         let before = Set(BridgeStore.shared.watchlist.map { $0.code.lowercased() })
         let applied = BridgeStore.shared.importWatchlist(items, mode: mode)
         let added = applied.filter { !before.contains($0.lowercased()) }.count
-        info(title: "导入完成",
-             message: "已导入 \(applied.count) 只自选股"
-                + (added > 0 ? "（新增 \(added) 只）。" : "（均已存在）。")
-                + "\n行情与 K 线正在后台补齐。")
+        info(title: L10n.t("导入完成"),
+             message: L10n.t("已导入 %@ 只自选股", String(describing: (applied.count)))
+                + (added > 0 ? "（新增 \(added) 只）。" : L10n.t("（均已存在）。"))
+                + L10n.t("\n行情与 K 线正在后台补齐。"))
     }
 
     // MARK: - 提示
@@ -108,7 +108,7 @@ enum WatchlistFileActions {
         a.messageText = title
         a.informativeText = message
         a.alertStyle = .warning
-        a.addButton(withTitle: "好")
+        a.addButton(withTitle: L10n.t("好"))
         a.runModal()
     }
 
@@ -117,7 +117,7 @@ enum WatchlistFileActions {
         a.messageText = title
         a.informativeText = message
         a.alertStyle = .informational
-        a.addButton(withTitle: "好")
+        a.addButton(withTitle: L10n.t("好"))
         a.runModal()
     }
 }

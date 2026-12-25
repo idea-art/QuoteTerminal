@@ -19,6 +19,8 @@ public enum WatchGroup: String, CaseIterable, Identifiable {
     case other = "其他"
 
     public var id: String { rawValue }
+    /// 按当前界面语言显示的分组名（rawValue 保持稳定的中文键）
+    public var label: String { L10n.t(rawValue) }
 
     /// 分组显示顺序（A股 → 港股 → 美股 → 大宗 → 其他）。
     public static let ordered: [WatchGroup] = [.aShare, .hk, .us, .bulk, .other]

@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "QuoteTerminal",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "QuoteTerminal", targets: ["QuoteTerminal"]),

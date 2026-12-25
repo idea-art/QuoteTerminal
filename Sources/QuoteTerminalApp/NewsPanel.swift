@@ -183,9 +183,9 @@ struct NewsPanel: View {
             HStack(spacing: 6) {
                 Image(systemName: "newspaper")
                     .font(.system(size: 12))
-                Text("相关新闻")
+                Text(L10n.t("相关新闻"))
                     .font(.system(size: 14, weight: .semibold))
-                Text("腾讯证券 · 最新 \(items.count) 条")
+                Text(L10n.t("腾讯证券 · 最新 %@ 条", String(describing: (items.count))))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -196,7 +196,7 @@ struct NewsPanel: View {
                     withAnimation(.easeInOut(duration: 0.15)) { collapsed.toggle() }
                 } label: {
                     HStack(spacing: 6) {
-                        Text("↑↓ 换行 · ←→ 换列 · Enter 打开")
+                        Text(L10n.t("↑↓ 换行 · ←→ 换列 · Enter 打开"))
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                         Image(systemName: collapsed ? "chevron.up" : "chevron.down")
@@ -208,7 +208,7 @@ struct NewsPanel: View {
                 .buttonStyle(.plain)
                 .frame(height: 30)
                 .padding(.leading, 8)
-                .help(collapsed ? "展开新闻" : "收起新闻")
+                .help(collapsed ? L10n.t("展开新闻") : L10n.t("收起新闻"))
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
@@ -219,7 +219,7 @@ struct NewsPanel: View {
                     VStack(spacing: 4) {
                         Image(systemName: "tray")
                             .font(.system(size: 18)).foregroundStyle(.secondary)
-                        Text("暂无相关新闻")
+                        Text(L10n.t("暂无相关新闻"))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

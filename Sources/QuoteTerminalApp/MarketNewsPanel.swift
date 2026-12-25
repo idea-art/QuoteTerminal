@@ -138,7 +138,7 @@ struct MarketNewsPanel: View {
                         HStack(spacing: 4) {
                             Image(systemName: "chart.candlestick")
                                 .font(.system(size: 12))
-                            Text("行情")
+                            Text(L10n.t("行情"))
                                 .font(.system(size: 12))
                         }
                         .foregroundStyle(.secondary)
@@ -147,12 +147,12 @@ struct MarketNewsPanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("返回 K线行情")
+                    .help(L10n.t("返回 K线行情"))
                 }
                 HStack(spacing: 4) {
                     Image(systemName: "newspaper.fill")
                         .font(.system(size: 12))
-                    Text("市场新闻")
+                    Text(L10n.t("市场新闻"))
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundStyle(Color.accentColor)
@@ -162,7 +162,7 @@ struct MarketNewsPanel: View {
                     Rectangle().fill(Color.accentColor).frame(height: 2)
                 }
                 Spacer()
-                Text("MSN 财经 · \(items.count) 条")
+                Text(L10n.t("MSN 财经 · %@ 条", String(describing: (items.count))))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 if loading {
@@ -175,7 +175,7 @@ struct MarketNewsPanel: View {
                         .font(.system(size: 12))
                 }
                 .buttonStyle(.plain)
-                .help("刷新市场新闻")
+                .help(L10n.t("刷新市场新闻"))
                 .padding(.horizontal, 12)
             }
             .frame(height: 32)
@@ -186,12 +186,12 @@ struct MarketNewsPanel: View {
                 VStack(spacing: 10) {
                     Image(systemName: status.isEmpty ? "tray" : "wifi.exclamationmark")
                         .font(.system(size: 30)).foregroundStyle(.secondary)
-                    Text(status.isEmpty ? "暂无市场新闻" : status)
+                    Text(status.isEmpty ? L10n.t("暂无市场新闻") : status)
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 360)
                     if !status.isEmpty {
-                        Button("重试") { load(force: true) }
+                        Button(L10n.t("重试")) { load(force: true) }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                     }
@@ -222,7 +222,7 @@ struct MarketNewsPanel: View {
             HStack {
                 Text(status).font(.system(size: 10)).foregroundStyle(.secondary)
                 Spacer()
-                Text("↑↓ 选中 · Enter 打开 · 最多 20 条")
+                Text(L10n.t("↑↓ 选中 · Enter 打开 · 最多 20 条"))
                     .font(.system(size: 10)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
@@ -350,9 +350,9 @@ struct MarketNewsPanel: View {
               let dt = Self.parseDisplayDate(String(parts[0]), String(parts[1])) else { return s }
         let secs = Date().timeIntervalSince(dt)
         if secs < 0 { return s }
-        if secs < 60 { return "刚刚" }
-        if secs < 3600 { return "\(Int(secs / 60))分钟前" }
-        if secs < 86400 { return "\(Int(secs / 3600))小时前" }
+        if secs < 60 { return L10n.t("刚刚") }
+        if secs < 3600 { return L10n.t("%@分钟前", String(describing: (Int(secs / 60)))) }
+        if secs < 86400 { return L10n.t("%@小时前", String(describing: (Int(secs / 3600)))) }
         return String(parts[0])
     }
 
@@ -375,20 +375,20 @@ struct MarketNewsPanel: View {
     private func load(force: Bool) {
         if !force, let cached = MarketNewsLoader.shared.cached() {
             items = cached
-            status = "离线缓存 · \(cached.count) 条 · 正在更新…"
+            status = L10n.t("离线缓存 · %@ 条 · 正在更新…", String(describing: (cached.count)))
         } else if items.isEmpty {
             loading = true
-            status = "正在连接 MSN 财经…"
+            status = L10n.t("正在连接 MSN 财经…")
         }
         MarketNewsLoader.shared.refresh { fresh in
             loading = false
             if let fresh, !fresh.isEmpty {
                 items = fresh
-                status = "MSN 财经 · 更新于 \(Self.nowString())"
+                status = L10n.t("MSN 财经 · 更新于 %@", String(describing: (Self.nowString())))
             } else if items.isEmpty {
-                status = "加载失败：无法连接 MSN 财经，请检查网络后点刷新"
+                status = L10n.t("加载失败：无法连接 MSN 财经，请检查网络后点刷新")
             } else {
-                status = "更新失败，显示上次缓存 · \(Self.nowString())"
+                status = L10n.t("更新失败，显示上次缓存 · %@", String(describing: (Self.nowString())))
             }
         }
     }
@@ -403,7 +403,7 @@ struct MarketNewsPanel: View {
         openedID = item.id
         MarketNewsOpener.shared.open(item: item) { ok in
             if !ok {
-                status = "「\(item.title)」正文暂时不可用，可点工具栏浏览器按钮查看原文"
+                status = L10n.t("「%@」正文暂时不可用，可点工具栏浏览器按钮查看原文", String(describing: (item.title)))
             }
         }
     }

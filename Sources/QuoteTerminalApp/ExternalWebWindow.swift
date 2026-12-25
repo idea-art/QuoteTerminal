@@ -92,7 +92,7 @@ final class ExternalWebWindowController: NSWindowController, NSWindowDelegate, W
     private func isCFChallengeTitle(_ title: String?) -> Bool {
         guard let t = title else { return false }
         let l = t.lowercased()
-        return ["just a moment", "attention required", "请稍候", "正在进行安全验证",
+        return ["just a moment", "attention required", L10n.t("请稍候"), L10n.t("正在进行安全验证"),
                 "checking your browser", "one moment"].contains { l.contains($0) }
     }
 
@@ -197,20 +197,20 @@ private final class ExternalWebToolbarDelegate: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         switch itemIdentifier.rawValue {
         case "back":
-            item.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "返回")
-            item.label = "返回"; item.toolTip = "返回上一页"
+            item.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: L10n.t("返回"))
+            item.label = L10n.t("返回"); item.toolTip = L10n.t("返回上一页")
             item.target = self; item.action = #selector(goBack(_:))
         case "forward":
-            item.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "前进")
-            item.label = "前进"; item.toolTip = "前进下一页"
+            item.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.t("前进"))
+            item.label = L10n.t("前进"); item.toolTip = L10n.t("前进下一页")
             item.target = self; item.action = #selector(goForward(_:))
         case "reload":
-            item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "刷新")
-            item.label = "刷新"; item.toolTip = "重新加载页面"
+            item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: L10n.t("刷新"))
+            item.label = L10n.t("刷新"); item.toolTip = L10n.t("重新加载页面")
             item.target = self; item.action = #selector(reload(_:))
         case "browser":
-            item.image = NSImage(systemSymbolName: "safari", accessibilityDescription: "浏览器打开")
-            item.label = "浏览器打开"; item.toolTip = "在系统默认浏览器中打开当前页面"
+            item.image = NSImage(systemSymbolName: "safari", accessibilityDescription: L10n.t("浏览器打开"))
+            item.label = L10n.t("浏览器打开"); item.toolTip = L10n.t("在系统默认浏览器中打开当前页面")
             item.target = self; item.action = #selector(openInBrowser(_:))
         default:
             return nil

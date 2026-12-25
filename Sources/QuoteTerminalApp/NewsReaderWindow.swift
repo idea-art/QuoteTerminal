@@ -106,7 +106,7 @@ final class NewsReaderWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         // 未命中：显示轻量占位（原生，不用 WebView），后台紧急提取完成后替换。
-        setAttributed(NSAttributedString(string: "正在获取正文…",
+        setAttributed(NSAttributedString(string: L10n.t("正在获取正文…"),
                                          attributes: [.font: NSFont.systemFont(ofSize: 15),
                                                       .foregroundColor: NSColor.secondaryLabelColor]))
         guard let url = URL(string: item.url) else { return }
@@ -129,7 +129,7 @@ final class NewsReaderWindowController: NSWindowController, NSWindowDelegate {
                                                       .characterEncoding: String.Encoding.utf8.rawValue],
                                             documentAttributes: nil)
         else {
-            setAttributed(NSAttributedString(string: "正文渲染失败，请用工具栏「浏览器打开」查看原文"))
+            setAttributed(NSAttributedString(string: L10n.t("正文渲染失败，请用工具栏「浏览器打开」查看原文")))
             return
         }
         setAttributed(Self.applyAppleTypography(attr, scale: scale))
@@ -209,20 +209,20 @@ private final class NewsReaderToolbarDelegate: NSObject, NSToolbarDelegate {
         let it = NSToolbarItem(itemIdentifier: id)
         switch id.rawValue {
         case "zoomOut":
-            it.image = NSImage(systemSymbolName: "textformat.size.smaller", accessibilityDescription: "缩小字号")
-            it.label = "缩小"; it.toolTip = "缩小正文字号"
+            it.image = NSImage(systemSymbolName: "textformat.size.smaller", accessibilityDescription: L10n.t("缩小字号"))
+            it.label = L10n.t("缩小"); it.toolTip = L10n.t("缩小正文字号")
             it.target = owner; it.action = #selector(NewsReaderWindowController.zoomOut(_:))
         case "zoomIn":
-            it.image = NSImage(systemSymbolName: "textformat.size.larger", accessibilityDescription: "放大字号")
-            it.label = "放大"; it.toolTip = "放大正文字号"
+            it.image = NSImage(systemSymbolName: "textformat.size.larger", accessibilityDescription: L10n.t("放大字号"))
+            it.label = L10n.t("放大"); it.toolTip = L10n.t("放大正文字号")
             it.target = owner; it.action = #selector(NewsReaderWindowController.zoomIn(_:))
         case "theme":
-            it.image = NSImage(systemSymbolName: "moon.circle", accessibilityDescription: "深浅色")
-            it.label = "主题"; it.toolTip = "切换深浅色"
+            it.image = NSImage(systemSymbolName: "moon.circle", accessibilityDescription: L10n.t("深浅色"))
+            it.label = L10n.t("主题"); it.toolTip = L10n.t("切换深浅色")
             it.target = owner; it.action = #selector(NewsReaderWindowController.theme(_:))
         case "browser":
-            it.image = NSImage(systemSymbolName: "safari", accessibilityDescription: "浏览器打开")
-            it.label = "浏览器打开"; it.toolTip = "在系统浏览器中打开原文"
+            it.image = NSImage(systemSymbolName: "safari", accessibilityDescription: L10n.t("浏览器打开"))
+            it.label = L10n.t("浏览器打开"); it.toolTip = L10n.t("在系统浏览器中打开原文")
             it.target = owner; it.action = #selector(NewsReaderWindowController.openInBrowser)
         default: return nil
         }

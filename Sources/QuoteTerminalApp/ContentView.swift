@@ -8,6 +8,7 @@ struct ContentView: View {
     // 一旦产生多个实例，每个实例都会注册一个目录级文件监听器，
     // 同一次 bridge.json 写入将被并发解码多次（实测 3 次 → 内存峰值 470MB）。
     @ObservedObject private var store = BridgeStore.shared
+    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     // v2.61：QT_SELECT_CODE 诊断开关——启动时强制选中指定代码（如 sh688479），
     // 用于验证新加入标的在非交易日的行情/K线加载。不影响正常运行（默认 hk00700）。
@@ -112,8 +113,9 @@ struct ContentView: View {
     }
 
     var body: some View {
+        let _ = l10n.resolved // 语言切换后即时重绘主界面
         // v2.90：菜单浮层挂在最外层，避免被侧栏/List 边界裁剪（此前菜单右半截消失）。
-        GeometryReader { windowGeo in
+        return GeometryReader { windowGeo in
         NavigationSplitView {
             sidebar
         } detail: {
@@ -162,11 +164,11 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showHelpSheet) { helpSheet }
         .sheet(isPresented: $showAddSheet) { addWatchSheet }
-        .alert("无法打开网页", isPresented: Binding(
+        .alert(L10n.t("无法打开网页"), isPresented: Binding(
             get: { webError != nil },
             set: { if !$0 { webError = nil } }
         )) {
-            Button("好", role: .cancel) { webError = nil }
+            Button(L10n.t("好"), role: .cancel) { webError = nil }
         } message: {
             Text(webError ?? "")
         }
@@ -208,6 +210,7 @@ struct ContentView: View {
             noteRevision += 1
         }
         } // v2.90: GeometryReader
+        .id(l10n.resolved) // 语言切换时重建内容树（不影响 NSWindow 生命周期）
     }
 
     // MARK: - Sidebar
@@ -296,7 +299,7 @@ struct ContentView: View {
                                 query = ""; hoverIndex = nil
                                 showAddSheet = true
                             } label: {
-                                Label("添加自选股", systemImage: "plus.circle")
+                                Label(L10n.t("添加自选股"), systemImage: "plus.circle")
                                     .font(.system(size: 14, weight: .semibold))
                             }
                             // v3.23：用系统强调按钮 + tint(accentColor)，颜色与分组标题同源
@@ -305,10 +308,10 @@ struct ContentView: View {
                             .tint(Color.accentColor)
                             .controlSize(.small)
                             // v3.24：悬浮显示系统原生 tooltip，带上快捷键（与操作说明文案一致）。
-                            .help("呼出添加自选股窗口（快捷键 =）")
+                            .help(L10n.t("呼出添加自选股窗口（快捷键 =）"))
 
                             // 第二行：各市场交易状态，独占整行完整显示。
-                            Text(store.bridge?.market_status ?? "连接中…")
+                            Text(store.bridge?.market_status ?? L10n.t("连接中…"))
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -401,7 +404,7 @@ struct ContentView: View {
         let heatMarket = HeatmapLink.market(for: group)
         let isHovered = hoveredGroup == group && heatMarket != nil
         return HStack(spacing: 7) {
-            Text(group.rawValue)
+            Text(group.label)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .kerning(1.1)
@@ -441,7 +444,7 @@ struct ContentView: View {
             guard let m = heatMarket else { return }
             HeatmapWindowManager.shared.open(market: m)
         }
-        .help(heatMarket != nil ? "点击查看「\(group.rawValue)」市场热力图（原生 · 红涨绿跌）" : "")
+        .help(heatMarket != nil ? L10n.t("点击查看「%@」市场热力图（原生 · 红涨绿跌）", String(describing: (group.rawValue))) : "")
     }
 
     /// 单个自选行（从原平铺列表抽出，供分组 Section 复用，UI 与右键菜单保持不变）。
@@ -471,7 +474,7 @@ struct ContentView: View {
                                                     .offset(x: 1.5, y: -1.5)
                                             }
                                             .frame(width: 14, height: 14)
-                                            .help("\(item.code.uppercased()) 已有笔记")
+                                            .help(L10n.t("%@ 已有笔记", String(describing: (item.code.uppercased()))))
                                     }
                                 }
                                 Text(item.code.uppercased())
@@ -503,7 +506,7 @@ struct ContentView: View {
                             .imageScale(.small)
                     }
                     .buttonStyle(.plain)
-                    .help("删除自选 \(item.name)")
+                    .help(L10n.t("删除自选 %@", String(describing: (item.name))))
                 }
                 // v3.38：不再给 selected 行画强调色背景。默认启动 selected=腾讯，
                 // 与鼠标悬浮的大字覆盖层同时出现会形成「两个高亮自选股」的视觉冲突。
@@ -647,15 +650,15 @@ struct ContentView: View {
 
     private var addWatchSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("添加自选标的").font(.headline)
-            Text("输入代码 / 名称 / 拼音 / 别名，如 txkg、zgpa、贵州茅台；大宗外汇也可搜 USDCNY、布伦特、黄金、@NG0Y，加入后归入「大宗」组。")
+            Text(L10n.t("添加自选标的")).font(.headline)
+            Text(L10n.t("输入代码 / 名称 / 拼音 / 别名，如 txkg、zgpa、贵州茅台；大宗外汇也可搜 USDCNY、布伦特、黄金、@NG0Y，加入后归入「大宗」组。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             // 搜索框
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("代码 / 名称 / 拼音缩写", text: $query)
+                TextField(L10n.t("代码 / 名称 / 拼音缩写"), text: $query)
                     .textFieldStyle(.plain)
                     .onChange(of: query) { newValue in
                         hoverIndex = nil
@@ -694,20 +697,20 @@ struct ContentView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
                     .frame(height: CGFloat(candidates.count) * 42)
                 } else {
-                    Text("无匹配候选 · 将按输入代码直接添加")
+                    Text(L10n.t("无匹配候选 · 将按输入代码直接添加"))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
 
             HStack {
-                Button("取消") { closeSheet() }
+                Button(L10n.t("取消")) { closeSheet() }
                 Spacer()
                 if let c = candidates.first {
-                    Button("添加首个匹配") { addCandidate(c) }
+                    Button(L10n.t("添加首个匹配")) { addCandidate(c) }
                         .buttonStyle(.borderedProminent)
                 } else {
-                    Button("添加代码") {
+                    Button(L10n.t("添加代码")) {
                         let code = SymbolSearch.normalize(query)
                         guard !code.isEmpty else { return }
                         store.addWatch(code: code, name: nil, market: nil)
@@ -824,20 +827,20 @@ struct ContentView: View {
             let url = await MsnFinanceLink.resolve(code: item.code)
             await MainActor.run {
                 if let url {
-                    ExternalWebWindowManager.shared.open(url: url, title: "\(name) · MSN 财经")
+                    ExternalWebWindowManager.shared.open(url: url, title: L10n.t("%@ · MSN 财经", String(describing: (name))))
                 } else if let sa = StockAnalysisLink.url(for: item.code) {
                     // v2.78：与右键同一道校验，避免双击兜底时落到不相关页面。
                     Task { @MainActor in
                         if await StockAnalysisLink.verify(sa, for: item.code) {
                             ExternalWebWindowManager.shared.open(url: sa, title: "\(name) · stockanalysis.com")
                         } else {
-                            webError = "信息不足：「\(name)」在 stockanalysis.com 无对应的个股 / ETF 数据。"
+                            webError = L10n.t("信息不足：「%@」在 stockanalysis.com 无对应的个股 / ETF 数据。", String(describing: (name)))
                         }
                     }
                 } else if let tv = TradingViewLink.url(forCode: item.code) {
                     ExternalWebWindowManager.shared.open(url: tv, title: "\(name) · TradingView")
                 } else {
-                    webError = "「\(name)」暂无可用的行情网页（MSN / stockanalysis / TradingView 均未覆盖）。"
+                    webError = L10n.t("「%@」暂无可用的行情网页（MSN / stockanalysis / TradingView 均未覆盖）。", String(describing: (name)))
                 }
             }
         }
@@ -953,7 +956,7 @@ struct ContentView: View {
                     if ok {
                         ExternalWebWindowManager.shared.open(url: url, title: "\(name) · stockanalysis.com")
                     } else {
-                        webError = "信息不足：「\(name)」在 stockanalysis.com 无对应的个股 / ETF 数据。"
+                        webError = L10n.t("信息不足：「%@」在 stockanalysis.com 无对应的个股 / ETF 数据。", String(describing: (name)))
                     }
                 }
             }
@@ -1146,30 +1149,30 @@ struct ContentView: View {
 
     private var helpSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("操作说明")
+            Text(L10n.t("操作说明"))
                 .font(.system(size: 17, weight: .semibold))
             VStack(alignment: .leading, spacing: 7) {
-                helpRow("T", "呼出 / 关闭命令行（CLI）")
-                helpRow("Tab（CLI 模式）", "补全悬停自选股代码到输入行")
-                helpRow("N", "切换市场新闻工作区")
-                helpRow("M", "按高亮自选股市场打开热力图")
-                helpRow("S", "打开当前个股基本面窗口")
-                helpRow("R", "刷新实时行情（等价控制栏刷新按钮）")
-                helpRow("Space", "打开当前高亮自选股的基本面（CLI 命令行与输入框内仍为普通空格）")
-                helpRow("Z / X / 0", "图表放大 / 缩小 / 复位")
-                helpRow("[ / ]", "激活自选股 / K 线区域")
-                helpRow("=", "呼出添加自选股窗口")
-                helpRow("Esc", "关闭命令行 / 新闻页 / 各类窗口")
-                helpRow("↑ ↓ / Enter", "列表逐行选中 · 打开；图表光标微调")
-                helpRow("→ / ←", "侧栏打开 / 收起快捷菜单")
-                helpRow("滚轮 / 拖动图表", "缩放 / 平移时间轴")
-                helpRow("悬停图表", "四区十字光标联动 · 显示该根 OHLC")
-                helpRow("双击 / 右键自选股", "打开行情页 / 快捷菜单")
-                helpRow("拖拽右上角图标", "自定义工具排列顺序，自动保存")
+                helpRow("T", L10n.t("呼出 / 关闭命令行（CLI）"))
+                helpRow(L10n.t("Tab（CLI 模式）"), L10n.t("补全悬停自选股代码到输入行"))
+                helpRow("N", L10n.t("切换市场新闻工作区"))
+                helpRow("M", L10n.t("按高亮自选股市场打开热力图"))
+                helpRow("S", L10n.t("打开当前个股基本面窗口"))
+                helpRow("R", L10n.t("刷新实时行情（等价控制栏刷新按钮）"))
+                helpRow("Space", L10n.t("打开当前高亮自选股的基本面（CLI 命令行与输入框内仍为普通空格）"))
+                helpRow("Z / X / 0", L10n.t("图表放大 / 缩小 / 复位"))
+                helpRow("[ / ]", L10n.t("激活自选股 / K 线区域"))
+                helpRow("=", L10n.t("呼出添加自选股窗口"))
+                helpRow("Esc", L10n.t("关闭命令行 / 新闻页 / 各类窗口"))
+                helpRow("↑ ↓ / Enter", L10n.t("列表逐行选中 · 打开；图表光标微调"))
+                helpRow("→ / ←", L10n.t("侧栏打开 / 收起快捷菜单"))
+                helpRow(L10n.t("滚轮 / 拖动图表"), L10n.t("缩放 / 平移时间轴"))
+                helpRow(L10n.t("悬停图表"), L10n.t("四区十字光标联动 · 显示该根 OHLC"))
+                helpRow(L10n.t("双击 / 右键自选股"), L10n.t("打开行情页 / 快捷菜单"))
+                helpRow(L10n.t("拖拽右上角图标"), L10n.t("自定义工具排列顺序，自动保存"))
             }
             HStack {
                 Spacer()
-                Button("好") { showHelpSheet = false }
+                Button(L10n.t("好")) { showHelpSheet = false }
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -1259,7 +1262,7 @@ struct ContentView: View {
                                 .overlay(alignment: .topTrailing) {
                                     HStack(spacing: 5) {
                                         ProgressView().controlSize(.mini)
-                                        Text("价格基准 · 真实K线获取中")
+                                        Text(L10n.t("价格基准 · 真实K线获取中"))
                                             .font(.system(size: 10, weight: .medium))
                                     }
                                     .foregroundStyle(.secondary)
@@ -1278,10 +1281,10 @@ struct ContentView: View {
                                 Image(systemName: "chart.xyaxis.line")
                                     .font(.system(size: 24))
                                     .foregroundStyle(.tertiary)
-                                Text("该标的暂无K线数据")
+                                Text(L10n.t("该标的暂无K线数据"))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(.secondary)
-                                Text("该类别仅提供实时报价，K线数据暂不可用")
+                                Text(L10n.t("该类别仅提供实时报价，K线数据暂不可用"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.tertiary)
                             }
@@ -1347,7 +1350,7 @@ struct ContentView: View {
                                 }
                             }
                         } header: {
-                            Text("复权方式 · 当前：\(klineMode.title)")
+                            Text(L10n.t("复权方式 · 当前：%@", String(describing: (klineMode.title))))
                         }
                     }
                 }
@@ -1373,15 +1376,15 @@ struct ContentView: View {
                 let isPending = store.watchlist.contains { $0.code == selected }
                 Image(systemName: isPending ? "arrow.triangle.2.circlepath" : "chart.line.downtrend.xyaxis")
                     .font(.system(size: 32)).foregroundStyle(.secondary)
-                Text(isPending ? "「\(selected.uppercased())」行情数据准备中…" : "「\(selected.uppercased())」暂无行情数据")
+                Text(isPending ? L10n.t("「%@」行情数据准备中…", String(describing: (selected.uppercased()))) : L10n.t("「%@」暂无行情数据", String(describing: (selected.uppercased()))))
                     .font(.system(size: 14, weight: .medium))
                 Text(store.lastError ?? (isPending
-                    ? "新标的正在从行情源获取最近交易日数据，请稍候，将自动显示。"
-                    : "该标的不在当前行情源中。请从左侧自选列表选择标的，或用添加功能将其加入自选。"))
+                    ? L10n.t("新标的正在从行情源获取最近交易日数据，请稍候，将自动显示。")
+                    : L10n.t("该标的不在当前行情源中。请从左侧自选列表选择标的，或用添加功能将其加入自选。")))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
-                Button("刷新行情") { store.reload() }
+                Button(L10n.t("刷新行情")) { store.reload() }
                     .buttonStyle(.borderedProminent)
             }
             .onAppear {
@@ -1413,7 +1416,7 @@ struct ContentView: View {
     private var controlBar: some View {
         HStack(spacing: 8) {
             SegmentedStrip(items: ChartMode.allCases,
-                           title: { $0.rawValue },
+                           title: { L10n.t($0.rawValue) },
                            selection: $mode,
                            minWidth: 34,
                            secondaryColor: workTheme.secondary,
@@ -1444,13 +1447,13 @@ struct ContentView: View {
                     Image(systemName: "chart.bar.xaxis")
                         .font(.system(size: 9))
                         .foregroundStyle(workTheme.tertiary)
-                    Text("\(viewport.window(currentBars.count).count) 根")
+                    Text(L10n.t("%@ 根", String(describing: (viewport.window(currentBars.count).count))))
                         .font(Typo.micro.monoFont())
                         .foregroundStyle(workTheme.secondary)
                 }
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(workTheme.tertiary.opacity(0.18)))
-                .help("当前可见 K 线根数（滚轮或 Z/X 缩放）")
+                .help(L10n.t("当前可见 K 线根数（滚轮或 Z/X 缩放）"))
 
                 // v3.43：复权档位标签（点击循环切换 / 图表区右键可选三档）
                 Button {
@@ -1460,7 +1463,7 @@ struct ContentView: View {
                         if klineModeBusy {
                             ProgressView().controlSize(.mini).frame(width: 9, height: 9)
                         }
-                        Text(klineMode == .qfq ? "前复权" : klineMode == .hfq ? "后复权" : "除权")
+                        Text(klineMode == .qfq ? L10n.t("前复权") : klineMode == .hfq ? L10n.t("后复权") : L10n.t("除权"))
                             .font(Typo.micro.monoFont())
                             .foregroundStyle(klineMode == .qfq ? workTheme.secondary : Color.accentColor)
                     }
@@ -1469,7 +1472,7 @@ struct ContentView: View {
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(
                     (klineMode == .qfq ? workTheme.tertiary : Color.accentColor).opacity(0.18)))
-                .help("K 线复权档位：\(klineMode.title)（点击切换 / 图表右键选三档）\n\(klineMode.detail)")
+                .help(L10n.t("K 线复权档位：%@（点击切换 / 图表右键选三档）\n%@", String(describing: (klineMode.title)), String(describing: (klineMode.detail))))
             }
 
             Button {
@@ -1480,7 +1483,7 @@ struct ContentView: View {
                     .foregroundStyle(workTheme.secondary)
             }
             .buttonStyle(.plain)
-            .help("刷新实时行情")
+            .help(L10n.t("刷新实时行情"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -1498,7 +1501,7 @@ struct ContentView: View {
     }
 
     private var indicatorStripItems: [IndicatorStripItem] {
-        [IndicatorStripItem(title: "无", kind: nil)]
+        [IndicatorStripItem(title: L10n.t("无"), kind: nil)]
             + IndicatorKind.allCases.map { IndicatorStripItem(title: $0.label, kind: $0) }
     }
 
@@ -1551,14 +1554,14 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help(hasCurrentNote
-                      ? "查看/编辑 \(selected.uppercased()) 笔记（已有笔记）"
-                      : "为 \(selected.uppercased()) 添加笔记")
+                      ? L10n.t("查看/编辑 %@ 笔记（已有笔记）", String(describing: (selected.uppercased())))
+                      : L10n.t("为 %@ 添加笔记", String(describing: (selected.uppercased()))))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(q.name)
                         .font(Typo.title.font())
                         .lineLimit(1)
                     if synthetic {
-                        Text("离线快照 · \(asOf)")
+                        Text(L10n.t("离线快照 · %@", String(describing: (asOf))))
                             .font(Typo.micro.font()).foregroundStyle(.orange)
                     }
                 }
@@ -1571,7 +1574,7 @@ struct ContentView: View {
                     .foregroundStyle(workTheme.tertiary)
                 HStack(spacing: 3) {
                     Image(systemName: "clock.arrow.circlepath").font(.system(size: 8))
-                    Text("刷新 \(refreshedAtString(store.bridge?.captured_at))")
+                    Text(L10n.t("刷新 %@", String(describing: (refreshedAtString(store.bridge?.captured_at)))))
                         .font(Typo.micro.monoFont())
                 }
                 .foregroundStyle(workTheme.tertiary)
@@ -1593,10 +1596,10 @@ struct ContentView: View {
             Spacer(minLength: 16)
 
             ForEach([
-                ("开", String(format: "%.2f", q.open)),
-                ("高", String(format: "%.2f", q.high)),
-                ("低", String(format: "%.2f", q.low)),
-                ("量", String(format: "%.0f万", (q.volume ?? 0) / 10000)),
+                (L10n.t("开"), String(format: "%.2f", q.open)),
+                (L10n.t("高"), String(format: "%.2f", q.high)),
+                (L10n.t("低"), String(format: "%.2f", q.low)),
+                (L10n.t("量"), String(format: "%.0f万", (q.volume ?? 0) / 10000)),
                 ("PE", String(format: "%.1f", q.pe_ratio)),
             ], id: \.0) { k, v in
                 VStack(alignment: .trailing, spacing: 1) {
@@ -1710,14 +1713,14 @@ struct ContentView: View {
             let tint: Color = chg >= 0 ? .red : .green
             return [
                 TipRow(label: "\(period.rawValue)", value: b.date),
-                TipRow(label: "开", value: String(format: "%.2f", b.open)),
-                TipRow(label: "高", value: String(format: "%.2f", b.high)),
-                TipRow(label: "低", value: String(format: "%.2f", b.low)),
-                TipRow(label: "收", value: String(format: "%.2f", b.close),
+                TipRow(label: L10n.t("开"), value: String(format: "%.2f", b.open)),
+                TipRow(label: L10n.t("高"), value: String(format: "%.2f", b.high)),
+                TipRow(label: L10n.t("低"), value: String(format: "%.2f", b.low)),
+                TipRow(label: L10n.t("收"), value: String(format: "%.2f", b.close),
                        tinted: b.close >= b.open ? .red : .green),
-                TipRow(label: "涨跌", value: String(format: "%+.2f  %+.2f%%", amountChg, chg), tinted: tint),
-                TipRow(label: "成交量", value: formatVolume(Double(b.volume))),
-                TipRow(label: "振幅", value: String(format: "%.2f%%", amplitude)),
+                TipRow(label: L10n.t("涨跌"), value: String(format: "%+.2f  %+.2f%%", amountChg, chg), tinted: tint),
+                TipRow(label: L10n.t("成交量"), value: formatVolume(Double(b.volume))),
+                TipRow(label: L10n.t("振幅"), value: String(format: "%.2f%%", amplitude)),
             ]
         case .minute:
             let pts = store.minutes(selected)
@@ -1728,12 +1731,12 @@ struct ContentView: View {
             let tint: Color = chg >= 0 ? .red : .green
             let cumVol = p.cv - (c > 0 ? pts[c - 1].cv : 0)
             return [
-                TipRow(label: "时间", value: "\(p.t.prefix(2)):\(p.t.suffix(2))"),
-                TipRow(label: "价", value: String(format: "%.2f", p.p), tinted: tint),
-                TipRow(label: "涨跌", value: String(format: "%+.2f%%", chg), tinted: tint),
-                TipRow(label: "均价", value: String(format: "%.2f",
+                TipRow(label: L10n.t("时间"), value: "\(p.t.prefix(2)):\(p.t.suffix(2))"),
+                TipRow(label: L10n.t("价"), value: String(format: "%.2f", p.p), tinted: tint),
+                TipRow(label: L10n.t("涨跌"), value: String(format: "%+.2f%%", chg), tinted: tint),
+                TipRow(label: L10n.t("均价"), value: String(format: "%.2f",
                     ChartGeometry.minuteAverage(p, session: minuteSession(selected)))),
-                TipRow(label: "分钟量", value: formatVolume(cumVol)),
+                TipRow(label: L10n.t("分钟量"), value: formatVolume(cumVol)),
             ]
         }
     }
@@ -1741,8 +1744,8 @@ struct ContentView: View {
     /// 成交量格式化：A股原始单位为「手」（×100 股），港股/美股为股。按数值自适应万/亿。
     private func formatVolume(_ v: Double) -> String {
         guard v > 0 else { return "0" }
-        if v >= 1e8 { return String(format: "%.2f亿", v / 1e8) }
-        if v >= 1e4 { return String(format: "%.2f万", v / 1e4) }
+        if v >= 1e8 { return String(format: L10n.t("%.2f亿"), v / 1e8) }
+        if v >= 1e4 { return String(format: L10n.t("%.2f万"), v / 1e4) }
         return String(format: "%.0f", v)
     }
 

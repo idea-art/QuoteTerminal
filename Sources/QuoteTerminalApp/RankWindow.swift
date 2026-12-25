@@ -9,6 +9,7 @@ import AppKit
 // 双击行 → MSN 财经打开；右键 → 加入自选股 / 复制代码。
 
 struct RankView: View {
+    @ObservedObject private var l10n = L10n.shared
     let store: BridgeStore
     /// v2.94：统一键盘监听（由 RankWindowController 注入），方向键高亮 + 回车打开。
     var keyNav: SidebarKeyNav? = nil
@@ -51,7 +52,8 @@ struct RankView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let _ = l10n.resolved
+        return VStack(spacing: 0) {
             bar
             Divider()
             content
@@ -115,7 +117,7 @@ struct RankView: View {
             .pickerStyle(.segmented)
             .frame(width: 300)
 
-            Button("刷新") { load() }
+            Button(L10n.t("刷新")) { load() }
                 .font(.system(size: 12))
                 .disabled(loading)
 
@@ -137,7 +139,7 @@ struct RankView: View {
             VStack(spacing: 6) {
                 Image(systemName: "list.number")
                     .font(.system(size: 22)).foregroundStyle(.tertiary)
-                Text(loading ? "加载中…" : (status.isEmpty ? "暂无数据" : status))
+                Text(loading ? L10n.t("加载中…") : (status.isEmpty ? L10n.t("暂无数据") : status))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -169,13 +171,13 @@ struct RankView: View {
     private var headerRow: some View {
         HStack(spacing: 0) {
             Text("#").frame(width: 40, alignment: .leading)
-            Text("名称").frame(width: 170, alignment: .leading)
-            Text("代码").frame(width: 90, alignment: .leading)
-            Text("现价").frame(width: 90, alignment: .trailing)
-            Text("涨跌幅").frame(width: 90, alignment: .trailing)
-            Text("成交额").frame(width: 130, alignment: .trailing)
-            Text("换手率").frame(width: 80, alignment: .trailing)
-            Text("市值").frame(width: 120, alignment: .trailing)
+            Text(L10n.t("名称")).frame(width: 170, alignment: .leading)
+            Text(L10n.t("代码")).frame(width: 90, alignment: .leading)
+            Text(L10n.t("现价")).frame(width: 90, alignment: .trailing)
+            Text(L10n.t("涨跌幅")).frame(width: 90, alignment: .trailing)
+            Text(L10n.t("成交额")).frame(width: 130, alignment: .trailing)
+            Text(L10n.t("换手率")).frame(width: 80, alignment: .trailing)
+            Text(L10n.t("市值")).frame(width: 120, alignment: .trailing)
         }
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.secondary)
@@ -232,12 +234,12 @@ struct RankView: View {
             openMSN(row)
         })
         .contextMenu {
-            Button("加入自选股") { addToWatch(row) }
-            Button("在 MSN 财经打开") { openMSN(row) }
-            Button("复制代码") {
+            Button(L10n.t("加入自选股")) { addToWatch(row) }
+            Button(L10n.t("在 MSN 财经打开")) { openMSN(row) }
+            Button(L10n.t("复制代码")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(row.symbol, forType: .string)
-                toast = "已复制 \(row.symbol)"
+                toast = L10n.t("已复制 %@", String(describing: (row.symbol)))
             }
         }
     }
@@ -276,7 +278,7 @@ struct RankView: View {
 
     private func load() {
         loading = true
-        status = "加载中…"
+        status = L10n.t("加载中…")
         let m = market, d = dimension
         let limit = 50
         Task.detached(priority: .userInitiated) {
@@ -285,14 +287,14 @@ struct RankView: View {
                 rows = result
                 focusedID = nil   // v2.94：榜单换页后旧焦点失效，重置高亮
                 loading = false
-                status = result.isEmpty ? "该维度暂无数据" : "\(result.count) 只 · \(m.rawValue) \(d.rawValue)"
+                status = result.isEmpty ? L10n.t("该维度暂无数据") : "\(result.count) 只 · \(m.rawValue) \(d.rawValue)"
             }
         }
     }
 
     private func addToWatch(_ row: RankRow) {
         store.addWatch(code: row.symbol, name: row.name, market: nil)
-        toast = "已加入自选：\(row.name)（\(row.symbol)）"
+        toast = L10n.t("已加入自选：%@（%@）", String(describing: (row.name)), String(describing: (row.symbol)))
     }
 
     private func openMSN(_ row: RankRow) {
@@ -300,7 +302,7 @@ struct RankView: View {
             let url = await MsnFinanceLink.resolve(code: row.symbol)
             await MainActor.run {
                 if let url {
-                    ExternalWebWindowManager.shared.open(url: url, title: "\(row.name) · MSN 财经")
+                    ExternalWebWindowManager.shared.open(url: url, title: L10n.t("%@ · MSN 财经", String(describing: (row.name))))
                 } else if let fallback = StockAnalysisLink.url(for: row.symbol) {
                     // v2.57：MSN 未覆盖的代码降级到个股页，不让双击"无反应"。
                     ExternalWebWindowManager.shared.open(url: fallback, title: "\(row.name) · stockanalysis.com")
@@ -308,7 +310,7 @@ struct RankView: View {
                     // v2.58：大宗/指数品种页兜底。
                     ExternalWebWindowManager.shared.open(url: tv, title: "\(row.name) · TradingView")
                 } else {
-                    toast = "「\(row.name)」暂无可用的行情网页"
+                    toast = L10n.t("「%@」暂无可用的行情网页", String(describing: (row.name)))
                 }
             }
         }
@@ -317,15 +319,15 @@ struct RankView: View {
     // MARK: 格式化
 
     private func formatAmount(_ v: Double) -> String {
-        if v >= 1e8 { return String(format: "%.2f亿", v / 1e8) }
-        if v >= 1e4 { return String(format: "%.0f万", v / 1e4) }
+        if v >= 1e8 { return String(format: L10n.t("%.2f亿"), v / 1e8) }
+        if v >= 1e4 { return String(format: L10n.t("%.0f万"), v / 1e4) }
         return String(format: "%.0f", v)
     }
 
     private func formatCap(_ v: Double) -> String {
-        if v >= 1e12 { return String(format: "%.2f万亿", v / 1e12) }
-        if v >= 1e8 { return String(format: "%.0f亿", v / 1e8) }
-        if v >= 1e4 { return String(format: "%.0f万", v / 1e4) }
+        if v >= 1e12 { return String(format: L10n.t("%.2f万亿"), v / 1e12) }
+        if v >= 1e8 { return String(format: L10n.t("%.0f亿"), v / 1e8) }
+        if v >= 1e4 { return String(format: L10n.t("%.0f万"), v / 1e4) }
         return String(format: "%.0f", v)
     }
 
@@ -344,7 +346,7 @@ struct RankView: View {
 
     /// 当前市场的金额口径说明（美股为美元，A股/港股为人民币元）。
     private var currencyNote: String {
-        market == .us ? "市值单位：美元" : "金额单位：人民币元"
+        market == .us ? L10n.t("市值单位：美元") : L10n.t("金额单位：人民币元")
     }
 }
 
@@ -355,7 +357,7 @@ final class RankWindowController: NSWindowController {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 580),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
-        win.title = "市场排行榜 · A股/港股/美股"
+        win.title = L10n.t("市场排行榜 · A股/港股/美股")
         win.contentMinSize = NSSize(width: 760, height: 420)
         win.center()
         super.init(window: win)

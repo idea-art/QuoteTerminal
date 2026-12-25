@@ -32,8 +32,8 @@ public enum WatchlistXML {
 
         public var errorDescription: String? {
             switch self {
-            case .invalidXML(let msg): return "XML 解析失败：\(msg)"
-            case .unsupportedFormat: return "不是有效的 QuoteTerminal 自选股 XML 文件"
+            case .invalidXML(let msg): return L10n.t("XML 解析失败：%@", String(describing: (msg)))
+            case .unsupportedFormat: return L10n.t("不是有效的 QuoteTerminal 自选股 XML 文件")
             }
         }
     }
@@ -77,7 +77,7 @@ public enum WatchlistXML {
         // 不解析外部实体，避免 XXE；只处理本地自选股清单。
         parser.delegate = delegate
         guard parser.parse() else {
-            throw ParseError.invalidXML(parser.parserError?.localizedDescription ?? "未知错误")
+            throw ParseError.invalidXML(parser.parserError?.localizedDescription ?? L10n.t("未知错误"))
         }
         guard delegate.foundRoot else { throw ParseError.unsupportedFormat }
         return Document(version: delegate.version,

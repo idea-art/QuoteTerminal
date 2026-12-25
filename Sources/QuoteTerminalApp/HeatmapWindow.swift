@@ -54,7 +54,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
-        win.title = "\(market.label) · 热力图（红涨绿跌 · 原生）"
+        win.title = L10n.t("%@ · 热力图（红涨绿跌 · 原生）", String(describing: (market.label)))
         win.contentMinSize = NSSize(width: 720, height: 520)
         win.center()
         super.init(window: win)
@@ -124,7 +124,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         legendBar.addSubview(statusLabel)
 
         // 无数据占位：首次无缓存且联网失败时，给出友好提示而非全黑画布
-        emptyLabel.stringValue = "暂无行情数据\n正在连接 TradingView 数据源…"
+        emptyLabel.stringValue = L10n.t("暂无行情数据\n正在连接 TradingView 数据源…")
         emptyLabel.font = NSFont.systemFont(ofSize: 15, weight: .medium)
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
@@ -173,29 +173,29 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         var hasData = false
         // 1) 先显示缓存（秒开，按当前首选源读专属缓存）
         if initial, let cached = loader.cached(market, source: src) {
-            apply(snapshot: cached, source: "离线缓存")
+            apply(snapshot: cached, source: L10n.t("离线缓存"))
             hasData = true
         }
         if !hasData {
-            statusLabel.stringValue = "正在加载 \(market.label) 行情…（数据源：\(src.label)）"
+            statusLabel.stringValue = L10n.t("正在加载 %@ 行情…（数据源：%@）", String(describing: (market.label)), String(describing: (src.label)))
             emptyLabel.isHidden = false
         }
         // 2) 后台刷新
         let age = loader.cacheAge(market, source: src)
         if !initial || age > 30 {
-            if hasData { statusLabel.stringValue = "正在更新 \(market.label) 行情…（\(src.label)）" }
+            if hasData { statusLabel.stringValue = L10n.t("正在更新 %@ 行情…（%@）", String(describing: (market.label)), String(describing: (src.label))) }
             loader.refresh(market, preferred: src) { [weak self] snap in
                 guard let self else { return }
                 if let snap {
-                    self.apply(snapshot: snap, source: "实时")
+                    self.apply(snapshot: snap, source: L10n.t("实时"))
                 } else if self.snapshot == nil {
                     // 无任何数据（首次且联网失败）：显示空状态
-                    self.statusLabel.stringValue = "连接数据源失败，请检查网络后点「刷新」"
-                    self.emptyLabel.stringValue = "暂无行情数据\n连接 \(src.label) 失败，可点工具栏「数据源」切换后重试"
+                    self.statusLabel.stringValue = L10n.t("连接数据源失败，请检查网络后点「刷新」")
+                    self.emptyLabel.stringValue = L10n.t("暂无行情数据\n连接 %@ 失败，可点工具栏「数据源」切换后重试", String(describing: (src.label)))
                     self.emptyLabel.isHidden = false
                 } else {
                     // 有旧数据：保留并明确标注离线
-                    self.statusLabel.stringValue = "离线缓存 · 更新失败（将在下轮重试）"
+                    self.statusLabel.stringValue = L10n.t("离线缓存 · 更新失败（将在下轮重试）")
                 }
             }
         }
@@ -216,14 +216,14 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         self.actualSource = actual
         let srcText: String
         if let actual, actual != preferredSource {
-            srcText = "\(source)·\(actual.label)（首选\(preferredSource.label)降级）"
+            srcText = L10n.t("%@·%@（首选%@降级）", String(describing: (source)), String(describing: (actual.label)), String(describing: (preferredSource.label)))
         } else {
             srcText = "\(source)·\(actual?.label ?? preferredSource.label)"
         }
         let dateFmt = DateFormatter()
         dateFmt.dateFormat = "MM-dd HH:mm"
         let ts = dateFmt.string(from: Date(timeIntervalSince1970: snapshot.updatedAt))
-        statusLabel.stringValue = "\(srcText) · \(stocks.count)只 / \(groups.count)板块 · \(ts) · 面积=市值"
+        statusLabel.stringValue = L10n.t("%@ · %@只 / %@板块 · %@ · 面积=市值", String(describing: (srcText)), String(describing: (stocks.count)), String(describing: (groups.count)), String(describing: (ts)))
         // 按当前数据重建字形图集（含中文公司名 + 行业名），有字符集合签名缓存，不会重复构建
         renderer?.prepareGlyphs(for: tiles)
         coordinator.clearHover()
@@ -240,7 +240,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         guard let item = window?.toolbar?.items.first(where: {
             $0.itemIdentifier.rawValue == "source"
         }) else { return }
-        item.title = "数据源：\(preferredSource.label)"
+        item.title = L10n.t("数据源：%@", String(describing: (preferredSource.label)))
     }
 
     /// 循环切换首选数据源（TV→新浪→东财），持久化并立即按新源重新加载。
@@ -257,8 +257,8 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         coordinator.tiles = []
         coordinator.groups = []
         showLegend(nil)
-        statusLabel.stringValue = "已切换到数据源：\(preferredSource.label) · 正在加载…"
-        emptyLabel.stringValue = "正在连接 \(preferredSource.label)…"
+        statusLabel.stringValue = L10n.t("已切换到数据源：%@ · 正在加载…", String(describing: (preferredSource.label)))
+        emptyLabel.stringValue = L10n.t("正在连接 %@…", String(describing: (preferredSource.label)))
         emptyLabel.isHidden = false
         mtkView.setNeedsDisplay(mtkView.bounds)
         loadData(initial: true)
@@ -268,7 +268,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         useEastmoneyPalette.toggle()
         palette = useEastmoneyPalette ? HeatmapPalette.eastmoney : HeatmapPalette.watchlist
         if let snap = snapshot {
-            apply(snapshot: snap, source: useEastmoneyPalette ? "东财色阶" : "自选股色阶")
+            apply(snapshot: snap, source: useEastmoneyPalette ? L10n.t("东财色阶") : L10n.t("自选股色阶"))
         }
     }
 
@@ -293,17 +293,17 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
             legendIcon.stringValue = "◉"
             legendIcon.textColor = .tertiaryLabelColor
             legendLabel.text = NSAttributedString(
-                string: "悬停色块查看个股详情并高亮所属行业 · 点击色块打开 MSN 财经个股页",
+                string: L10n.t("悬停色块查看个股详情并高亮所属行业 · 点击色块打开 MSN 财经个股页"),
                 attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
                              .foregroundColor: NSColor.tertiaryLabelColor])
             return
         }
         let s = t.stock
-        let cap = s.marketCap >= 1e8 ? String(format: "%.0f亿", s.marketCap / 1e8)
-                                     : String(format: "%.0f万", s.marketCap / 1e4)
+        let cap = s.marketCap >= 1e8 ? String(format: L10n.t("%.0f亿"), s.marketCap / 1e8)
+                                     : String(format: L10n.t("%.0f万"), s.marketCap / 1e4)
         let up = s.changePct >= 0
         let pctText = String(format: "%+.2f%%", s.changePct)
-        let text = "\(s.name)   \(s.code.uppercased())   \(pctText)   市值 \(cap)   业务类型：\(s.sector)"
+        let text = L10n.t("%@   %@   %@   市值 %@   业务类型：%@", String(describing: (s.name)), String(describing: (s.code.uppercased())), String(describing: (pctText)), String(describing: (cap)), String(describing: (s.sector)))
         let attr = NSMutableAttributedString(string: text, attributes: [
             .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
             .foregroundColor: NSColor.secondaryLabelColor,
@@ -317,7 +317,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         style(s.name, font: NSFont.systemFont(ofSize: 13, weight: .semibold), color: .labelColor)
         style(pctText, font: NSFont.systemFont(ofSize: 13, weight: .semibold),
               color: up ? NSColor.systemRed : NSColor.systemGreen)
-        style("业务类型：\(s.sector)",
+        style(L10n.t("业务类型：%@", String(describing: (s.sector))),
               font: NSFont.systemFont(ofSize: 12.5, weight: .medium), color: .labelColor)
         legendLabel.text = attr
         legendIcon.stringValue = up ? "▲" : "▼"
@@ -331,7 +331,7 @@ final class HeatmapWindowController: NSWindowController, NSWindowDelegate {
         let code = tile.stock.code
         let name = tile.stock.name.isEmpty ? code.uppercased() : tile.stock.name
         let msnKey = HeatmapStockLink.symbol(for: code, market: market)
-        let windowTitle = "\(name) · MSN 财经"
+        let windowTitle = L10n.t("%@ · MSN 财经", String(describing: (name)))
         Task {
             let resolved = await MsnFinanceLink.resolve(code: msnKey)
             let url = resolved ?? MsnFinanceLink.fallbackURL(code: msnKey)
@@ -458,12 +458,12 @@ private final class HeatmapToolbarDelegate: NSObject, NSToolbarDelegate {
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let it = NSToolbarItem(itemIdentifier: id)
         switch id.rawValue {
-        case "mkA":  it.title = "A股"; it.image = NSImage(systemSymbolName: "a.circle", accessibilityDescription: nil)
-        case "mkHK": it.title = "港股"; it.image = NSImage(systemSymbolName: "h.circle", accessibilityDescription: nil)
-        case "mkUS": it.title = "美股"; it.image = NSImage(systemSymbolName: "u.circle", accessibilityDescription: nil)
-        case "source": it.title = "数据源"; it.image = NSImage(systemSymbolName: "database", accessibilityDescription: nil)
-        case "palette": it.title = "配色"; it.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
-        case "reload": it.title = "刷新"; it.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
+        case "mkA":  it.title = L10n.t("A股"); it.image = NSImage(systemSymbolName: "a.circle", accessibilityDescription: nil)
+        case "mkHK": it.title = L10n.t("港股"); it.image = NSImage(systemSymbolName: "h.circle", accessibilityDescription: nil)
+        case "mkUS": it.title = L10n.t("美股"); it.image = NSImage(systemSymbolName: "u.circle", accessibilityDescription: nil)
+        case "source": it.title = L10n.t("数据源"); it.image = NSImage(systemSymbolName: "database", accessibilityDescription: nil)
+        case "palette": it.title = L10n.t("配色"); it.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
+        case "reload": it.title = L10n.t("刷新"); it.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
         default: return nil
         }
         switch id.rawValue {

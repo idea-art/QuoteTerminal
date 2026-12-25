@@ -46,17 +46,24 @@
   function fmt(v, d) { return Number(v).toFixed(d === undefined ? 2 : d); }
   function compact(v) {
     var a = Math.abs(v);
+    if (window.QTI18n && window.QTI18n.lang() === 'en') {
+      if (a >= 1e12) return (v / 1e12).toFixed(2) + 'T';
+      if (a >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+      if (a >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+      if (a >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+      return String(Math.round(v));
+    }
     if (a >= 1e8) return (v / 1e8).toFixed(2) + '亿';
     if (a >= 1e4) return (v / 1e4).toFixed(2) + '万';
     return String(Math.round(v));
   }
   function marketOf(code) {
-    if (/^(sh|sz|bj)/.test(code)) return 'A 股';
-    if (/^hk/.test(code)) return '港股';
-    if (/^us/.test(code)) return '美股';
-    return '其他';
+    if (/^(sh|sz|bj)/.test(code)) return QTT('A 股');
+    if (/^hk/.test(code)) return QTT('港股');
+    if (/^us/.test(code)) return QTT('美股');
+    return QTT('其他');
   }
-  function groupOrder(m) { return m === 'A 股' ? 0 : m === '港股' ? 1 : m === '美股' ? 2 : 3; }
+  function groupOrder(m) { return m === QTT('A 股') ? 0 : m === QTT('港股') ? 1 : m === QTT('美股') ? 2 : 3; }
 
   /* ---------- 自选列表 ---------- */
   // 悬停代码暂存区：CLI 输入区 Tab 补全用（对齐本地 CliHoverCode 的语义）。
@@ -85,7 +92,7 @@
         var noted = noteMark(w.code);
         var row = document.createElement('div');
         row.className = 'watch-row' + (w.code === state.code ? ' on' : '');
-        row.title = w.code + ' · 右键操作';
+        row.title = w.code + QTT(' · 右键操作');
         var left = document.createElement('div');
         var nameRow = document.createElement('div');
         nameRow.className = 'watch-name-row';
@@ -96,8 +103,8 @@
         if (noted) {
           var nmark = document.createElement('span');
           nmark.className = 'watch-note';
-          nmark.title = '已有笔记';
-          nmark.setAttribute('aria-label', '已有笔记');
+          nmark.title = QTT('已有笔记');
+          nmark.setAttribute('aria-label', QTT('已有笔记'));
           nmark.innerHTML = WATCH_NOTE_SVG;
           nameRow.appendChild(nmark);
         }
@@ -149,7 +156,7 @@
         box.appendChild(row);
       });
     });
-    $('sideFoot').textContent = state.live ? '打开页面自动刷新 · 右键管理自选' : '自动刷新已关闭 · 点顶部「刷新」手动更新';
+    $('sideFoot').textContent = state.live ? QTT('打开页面自动刷新 · 右键管理自选') : QTT('自动刷新已关闭 · 点顶部「刷新」手动更新');
   }
 
   /* ---------- 自选右键菜单 / 删除确认 ---------- */
@@ -204,7 +211,7 @@
   function openDelConfirm() {
     if (!ctxTarget) return;
     hideCtxMenu();
-    $('delMsg').innerHTML = '确定要从自选中删除 <b></b> 吗？此操作只影响你当前浏览器里的自选列表。';
+    $('delMsg').innerHTML = QTT('确定要从自选中删除 <b></b> 吗？此操作只影响你当前浏览器里的自选列表。');
     $('delMsg').querySelector('b').textContent = ctxTarget.name + '（' + ctxTarget.code + '）';
     $('delConfirm').classList.remove('hidden');
     $('delCancel').focus();
@@ -244,7 +251,7 @@
       if (!t) return;
       hideCtxMenu();
       var url = window.QTLinks ? window.QTLinks.msn(t.code) : null;
-      if (window.QTWindows && window.QTWindows.openExternal) window.QTWindows.openExternal(t.name + ' · MSN 财经', 'MSN 财经 · ' + t.code, url, '可在下方按钮打开 MSN 财经的个股行情页（新标签页）。');
+      if (window.QTWindows && window.QTWindows.openExternal) window.QTWindows.openExternal(t.name + QTT(' · MSN 财经'), QTT('MSN 财经 · ') + t.code, url, QTT('可在下方按钮打开 MSN 财经的个股行情页（新标签页）。'));
       else window.open(url, '_blank', 'noopener');
       ctxTarget = null;
     } else if (act === 'stockanalysis') {
@@ -252,7 +259,7 @@
       hideCtxMenu();
       var url2 = window.QTLinks ? window.QTLinks.stockanalysis(t.code) : null;
       if (!url2) { ctxTarget = null; return; }
-      if (window.QTWindows && window.QTWindows.openExternal) window.QTWindows.openExternal(t.name + ' · stockanalysis', 'stockanalysis.com · ' + t.code, url2, '可在下方按钮打开 stockanalysis 的基本面页（新标签页）。');
+      if (window.QTWindows && window.QTWindows.openExternal) window.QTWindows.openExternal(t.name + ' · stockanalysis', 'stockanalysis.com · ' + t.code, url2, QTT('可在下方按钮打开 stockanalysis 的基本面页（新标签页）。'));
       else window.open(url2, '_blank', 'noopener');
       ctxTarget = null;
     }
@@ -288,7 +295,7 @@
     var noteBtn = document.createElement('button');
     noteBtn.type = 'button';
     noteBtn.className = 'note-btn' + (noteOn ? ' has-note' : '');
-    noteBtn.title = (noteOn ? '查看/编辑 ' : '添加 ') + state.code + ' 笔记（关闭窗口自动保存）';
+    noteBtn.title = (noteOn ? QTT('查看/编辑 ') : QTT('添加 ')) + state.code + QTT(' 笔记（关闭窗口自动保存）');
     noteBtn.setAttribute('aria-label', noteBtn.title);
     noteBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.25h6.8l2.2 2.2v9.3h-9z"/><path d="M10.3 2.25v2.2h2.2"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3.2"/></svg>';
     noteBtn.addEventListener('click', function () {
@@ -296,10 +303,10 @@
     });
     title.appendChild(noteBtn);
     var meta = [
-      ['名称', name, 'quote-name'],
-      ['代码', state.code || '', 'quote-code'],
-      ['现价', q.price ? fmt(q.price) : '—', 'quote-price ' + cls(q.change)],
-      ['涨跌', (q.change > 0 ? '+' : '') + fmt(q.change) + ' / ' + (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%', 'quote-chg ' + cls(q.change)]
+      [QTT('名称'), name, 'quote-name'],
+      [QTT('代码'), state.code || '', 'quote-code'],
+      [QTT('现价'), q.price ? fmt(q.price) : '—', 'quote-price ' + cls(q.change)],
+      [QTT('涨跌'), (q.change > 0 ? '+' : '') + fmt(q.change) + ' / ' + (q.change_percent > 0 ? '+' : '') + fmt(q.change_percent) + '%', 'quote-chg ' + cls(q.change)]
     ];
     meta.forEach(function (m) {
       var s = document.createElement('span');
@@ -310,16 +317,16 @@
     box.appendChild(title);
     var line = document.createElement('div');
     line.className = 'quote-meta';
-    [['今开', q.open], ['最高', q.high], ['最低', q.low], ['昨收', q.prev_close],
-     ['成交量', q.volume ? compact(q.volume) : null], ['成交额', q.amount ? compact(q.amount) : null],
-     ['市盈率', q.pe_ratio], ['市净率', q.pb_ratio]].forEach(function (m) {
+    [[QTT('今开'), q.open], [QTT('最高'), q.high], [QTT('最低'), q.low], [QTT('昨收'), q.prev_close],
+     [QTT('成交量'), q.volume ? compact(q.volume) : null], [QTT('成交额'), q.amount ? compact(q.amount) : null],
+     [QTT('市盈率'), q.pe_ratio], [QTT('市净率'), q.pb_ratio]].forEach(function (m) {
       var s = document.createElement('span');
       s.textContent = m[0] + ' ' + (m[1] || m[1] === 0 ? (typeof m[1] === 'number' ? fmt(m[1]) : m[1]) : '—');
       line.appendChild(s);
     });
     var t = document.createElement('span');
     t.className = 'quote-time';
-    t.textContent = '行情时间 ' + (q.time || seed.captured_at || '—');
+    t.textContent = QTT('行情时间 ') + (q.time || seed.captured_at || '—');
     line.appendChild(t);
     box.appendChild(line);
   }
@@ -379,7 +386,7 @@
     if (!list.length) {
       var e = document.createElement('div');
       e.className = 'news-empty';
-      e.textContent = newsLoading[state.code] ? '正在加载该股新闻…' : '暂无相关新闻';
+      e.textContent = newsLoading[state.code] ? QTT('正在加载该股新闻…') : QTT('暂无相关新闻');
       box.appendChild(e);
     }
   }
@@ -588,7 +595,7 @@
       var b = bars[i];
       ctx.fillStyle = c.accent;
       ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
-      ctx.fillText(b.date + '  开 ' + fmt(b.open) + ' 高 ' + fmt(b.high) + ' 低 ' + fmt(b.low) + ' 收 ' + fmt(b.close), padL + 6, H - 8);
+      ctx.fillText(b.date + QTT('  开 ') + fmt(b.open) + QTT(' 高 ') + fmt(b.high) + QTT(' 低 ') + fmt(b.low) + QTT(' 收 ') + fmt(b.close), padL + 6, H - 8);
     }
   }
   // 指标副图：RSI(14) / MACD(12,26,9)，按全量历史计算后切片，缩放平移时数值连续
@@ -1119,7 +1126,7 @@
       var self = this, done = false;
       var timer = setTimeout(function () {
         if (done) return;
-        done = true; self.probed = true; self.backend = 'direct'; self.lastError = '探测超时';
+        done = true; self.probed = true; self.backend = 'direct'; self.lastError = QTT('探测超时');
         if (cb) cb(false);
       }, 3000);
       // 统一走 proxyFetch 自动附 sharecode（shareQuery 返回 "&sharecode=..."，直接拼到无 ? 的路径会 404）
@@ -1164,7 +1171,7 @@
       function direct() {
         return fetch('https://qt.gtimg.cn/q=' + apiCodes.join(','), { cache: 'no-store' })
           .then(function (r) { return r.arrayBuffer(); })
-          .then(function (buf) { return { text: new TextDecoder('gbk').decode(buf), via: '直连' }; });
+          .then(function (buf) { return { text: new TextDecoder('gbk').decode(buf), via: QTT('直连') }; });
       }
       function fallback(err) {
         self.degrade();
@@ -1175,7 +1182,7 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j.ok || !j.text) throw new Error(j.error || 'empty');
-          cb(null, { text: j.text, via: '代理' });
+          cb(null, { text: j.text, via: QTT('代理') });
         })
         .catch(fallback);
     },
@@ -1273,7 +1280,7 @@
         .catch(fallback);
     },
     fundamentals: function (code, cb) {
-      if (this.backend === 'direct') return cb(new Error('基本面需后端代理'));
+      if (this.backend === 'direct') return cb(new Error(QTT('基本面需后端代理')));
       this.proxyFetch('/api/fundamentals?code=' + encodeURIComponent(code))
         .then(function (r) { return r.json(); })
         .then(function (j) { if (!j.ok) throw new Error(j.error || 'empty'); cb(null, j); },
@@ -1310,20 +1317,20 @@
     var el = $('mktStatus'); if (!el) return;
     var age = feed.lastOkAt ? Math.max(0, Math.round((Date.now() - feed.lastOkAt) / 1000)) : -1;
     var st, text;
-    if (!state.live) { st = 'cached'; text = '自动刷新已暂停'; }
-    else if (feed.failCount >= 2 || age > 180) { st = 'offline'; text = '断流 · 显示本地快照'; }
-    else if (age > 45) { st = 'stale'; text = '数据陈旧 · ' + age + 's 未更新'; }
-    else if (age < 0) { st = 'connecting'; text = '正在连接…'; }
+    if (!state.live) { st = 'cached'; text = QTT('自动刷新已暂停'); }
+    else if (feed.failCount >= 2 || age > 180) { st = 'offline'; text = QTT('断流 · 显示本地快照'); }
+    else if (age > 45) { st = 'stale'; text = QTT('数据陈旧 · ') + age + QTT('s 未更新'); }
+    else if (age < 0) { st = 'connecting'; text = QTT('正在连接…'); }
     else {
-      st = feed.lastVia === '直连' ? 'direct' : 'live';
-      text = (st === 'live' ? '实时 · 代理' : '浏览器直连') + ' · ' + age + 's';
+      st = feed.lastVia === QTT('直连') ? 'direct' : 'live';
+      text = (st === 'live' ? QTT('实时 · 代理') : QTT('浏览器直连')) + ' · ' + age + 's';
       var lag = quoteLagMinutes();
-      if (lag > 10 && isTradingHours()) { st = 'stale'; text = '行情延时 · ' + Math.round(lag) + ' 分钟'; }
+      if (lag > 10 && isTradingHours()) { st = 'stale'; text = QTT('行情延时 · ') + Math.round(lag) + QTT(' 分钟'); }
     }
     feed.state = st;
     el.setAttribute('data-state', st);
     el.textContent = text;
-    el.title = text + (feed.lastQuoteTime ? ' · 行情时间 ' + feed.lastQuoteTime : '');
+    el.title = text + (feed.lastQuoteTime ? QTT(' · 行情时间 ') + feed.lastQuoteTime : '');
   }
   // 统一解析腾讯快照文本（同源代理返回 UTF-8 text，直连返回 GBK buffer）
   function applySnapshotText(text) {
@@ -1343,15 +1350,15 @@
     var codes = state.watchlist.map(function (w) { return w.code; });
     if (!codes.length) return;
     var btn = $('refreshBtn');
-    if (manual) btn.textContent = '刷新中…';
+    if (manual) btn.textContent = QTT('刷新中…');
     QT_API.quotes(codes, function (err, res) {
       if (err || !res) {
         feed.failCount++;
         updateFeedBadge();
         if (manual) {
-          btn.textContent = '刷新失败';
+          btn.textContent = QTT('刷新失败');
           btn.classList.remove('refreshed');
-          setTimeout(function () { if (btn.textContent === '刷新失败') btn.textContent = '刷新'; }, 2200);
+          setTimeout(function () { if (btn.textContent === QTT('刷新失败')) btn.textContent = QTT('刷新'); }, 2200);
         }
         return;
       }
@@ -1363,13 +1370,13 @@
       feed.lastQuoteTime = (q && q.time) || '';
       updateFeedBadge();
       var now = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-      $('dataTime').textContent = '报价 ' + now;
+      $('dataTime').textContent = QTT('报价 ') + now;
       renderWatchlist(); renderHead(); draw();
       if (manual) {
         btn.textContent = '✓ ' + now;
         btn.classList.add('refreshed');
         setTimeout(function () {
-          if (btn.textContent.indexOf('✓') === 0) { btn.textContent = '刷新'; btn.classList.remove('refreshed'); }
+          if (btn.textContent.indexOf('✓') === 0) { btn.textContent = QTT('刷新'); btn.classList.remove('refreshed'); }
         }, 2200);
       }
     });
@@ -1380,8 +1387,8 @@
     var el = $('chartTime');
     if (!el) return;
     var t = state.period === 'minute' ? (state.chartTimeM || '') : (state.chartTimeK || '');
-    el.textContent = t ? ('图 ' + t) : '图 —';
-    el.title = t ? ('图表数据截至 ' + t) : '图表数据时间未知';
+    el.textContent = t ? (QTT('图 ') + t) : QTT('图 —');
+    el.title = t ? (QTT('图表数据截至 ') + t) : QTT('图表数据时间未知');
   }
 
   // 腾讯 K线要求美股 ticker 大写；且裸 usMU 只返回零星数据，需带交易所后缀

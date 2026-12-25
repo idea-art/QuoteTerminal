@@ -44,7 +44,7 @@ struct ChartPanelsOverlay: View {
                 // ---- 指标区（v2.55）：紧贴主图下方，位于成交额区之上 ----
                 if let iHead = layout.indicatorHeaderTop, let kind = indicator {
                     let yHead = AxisSpace.screenY(iHead, height: h)
-                    PanelHeader(title: kind.label, detail: layout.indicatorExpanded ? indicatorDetail : "已折叠 · 点击展开",
+                    PanelHeader(title: kind.label, detail: layout.indicatorExpanded ? indicatorDetail : L10n.t("已折叠 · 点击展开"),
                                 dark: dark, bg: headerBG, expanded: layout.indicatorExpanded) {
                         showIndicator.toggle()
                     }
@@ -65,7 +65,7 @@ struct ChartPanelsOverlay: View {
                 // ---- 成交额区：标题栏常驻（折叠后仍在底部，可再次展开）；刻度仅展开时显示 ----
                 if let vHead = layout.volumeHeaderTop {
                     let yHead = AxisSpace.screenY(vHead, height: h)
-                    PanelHeader(title: "成交额", detail: layout.volumeExpanded ? volumeDetail : "已折叠 · 点击展开",
+                    PanelHeader(title: L10n.t("成交额"), detail: layout.volumeExpanded ? volumeDetail : L10n.t("已折叠 · 点击展开"),
                                 dark: dark, bg: headerBG, expanded: layout.volumeExpanded) {
                         showVolume.toggle()
                     }
@@ -85,7 +85,7 @@ struct ChartPanelsOverlay: View {
                 // ---- 港股通持仓区：标题栏常驻（仅港股通个股）；刻度仅展开时显示 ----
                 if let hHead = layout.holdingHeaderTop {
                     let yHead = AxisSpace.screenY(hHead, height: h)
-                    PanelHeader(title: "港股通持仓", detail: layout.holdingExpanded ? holdingDetail : "已折叠 · 点击展开",
+                    PanelHeader(title: L10n.t("港股通持仓"), detail: layout.holdingExpanded ? holdingDetail : L10n.t("已折叠 · 点击展开"),
                                 dark: dark, bg: headerBG, expanded: layout.holdingExpanded) {
                         showHolding.toggle()
                     }
@@ -120,7 +120,7 @@ struct ChartPanelsOverlay: View {
         let total = amounts[idx]
         let ma5 = (MA.average(amounts, period: 5)[idx] ?? 0)
         let ma10 = (MA.average(amounts, period: 10)[idx] ?? 0)
-        return String(format: "总金额:%.2f亿   MA5:%.2f亿   MA10:%.2f亿",
+        return String(format: L10n.t("总金额:%.2f亿   MA5:%.2f亿   MA10:%.2f亿"),
                       total / 1e8, ma5 / 1e8, ma10 / 1e8)
     }
 
@@ -131,7 +131,7 @@ struct ChartPanelsOverlay: View {
         let date = focusDate
         let point = (date.isEmpty ? nil : holdings.last { $0.date <= date }) ?? holdings.last
         guard let p = point else { return "" }
-        return String(format: "占流通股:%.2f%%   持仓量:%.2f亿", p.ratio, p.shares / 1e8)
+        return String(format: L10n.t("占流通股:%.2f%%   持仓量:%.2f亿"), p.ratio, p.shares / 1e8)
     }
 }
 
@@ -169,7 +169,7 @@ private struct PanelHeader: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("折叠/展开 \(title)")
+                .help(L10n.t("折叠/展开 %@", String(describing: (title))))
 
                 Group {
                     Text(title)
@@ -218,7 +218,7 @@ private struct VolumeScale: View {
                         .position(x: AxisSpace.priceLabelX(width: g.size.width),
                                   y: topInset + usable * CGFloat(k) / 2)
                 }
-                Text("亿")
+                Text(L10n.t("亿"))
                     .font(.system(size: 9)).foregroundColor(tickColor)
                     .position(x: g.size.width - 12, y: topInset + usable / 2)
             }

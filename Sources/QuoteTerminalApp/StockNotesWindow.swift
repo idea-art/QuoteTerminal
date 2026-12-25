@@ -19,7 +19,7 @@ final class StockNotesWindowController: NSWindowController, NSWindowDelegate {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 480),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
-        win.title = "\(name) · 笔记"
+        win.title = L10n.t("%@ · 笔记", String(describing: (name)))
         win.contentMinSize = NSSize(width: 400, height: 280)
         win.center()
 
@@ -60,7 +60,7 @@ final class StockNotesWindowController: NSWindowController, NSWindowDelegate {
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.wantsLayer = true
         bar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        let hint = NSTextField(labelWithString: "纯文本笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除")
+        let hint = NSTextField(labelWithString: L10n.t("纯文本笔记 · 关闭窗口自动保存 · 清空内容后关闭即删除"))
         hint.translatesAutoresizingMaskIntoConstraints = false
         hint.font = .systemFont(ofSize: 10)
         hint.textColor = .secondaryLabelColor

@@ -80,7 +80,7 @@ struct CliPanel: View {
                 Text("❯")
                     .font(cliFont(14, weight: .bold))
                     .foregroundStyle(okColor)
-                TextField("输入命令，如 q 00700 / help", text: $input)
+                TextField(L10n.t("输入命令，如 q 00700 / help"), text: $input)
                     .textFieldStyle(.plain)
                     .font(cliFont(13))
                     .foregroundStyle(fg)
@@ -132,13 +132,13 @@ struct CliPanel: View {
 
     private var welcomeBox: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("QuoteTerminal CLI · 命令工作区")
+            Text(L10n.t("QuoteTerminal CLI · 命令工作区"))
                 .font(cliFont(15, weight: .bold))
                 .foregroundStyle(fg)
-            Text("极简命令，仿终端体验。输入 help 查看全部命令。")
+            Text(L10n.t("极简命令，仿终端体验。输入 help 查看全部命令。"))
                 .font(cliFont(12))
                 .foregroundStyle(dim)
-            Text("示例：q 00700  ·  val sh600036  ·  fa 招行  ·  watch  ·  kline hk00700 --limit 20")
+            Text(L10n.t("示例：q 00700  ·  val sh600036  ·  fa 招行  ·  watch  ·  kline hk00700 --limit 20"))
                 .font(cliFont(12))
                 .foregroundStyle(accent)
         }
@@ -173,7 +173,7 @@ struct CliPanel: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("点击打开新闻原文")
+            .help(L10n.t("点击打开新闻原文"))
         } else {
             Text(line.text)
                 .font(font)
@@ -198,16 +198,16 @@ struct CliPanel: View {
     /// `log`：展示 refresher.log 最新的错误/告警行，供诊断数据获取情况。
     private func runLog(command: String) -> CliResult {
         guard let url = CliErrorLog.logURL() else {
-            return CliResult(lines: [CliLine("✗ 未找到日志路径（bridge/refresher.log）", .error)], command: command)
+            return CliResult(lines: [CliLine(L10n.t("✗ 未找到日志路径（bridge/refresher.log）"), .error)], command: command)
         }
         let (errors, lastActivity) = CliErrorLog.readLatestErrors(at: url)
-        var lines: [CliLine] = [CliLine("刷新日志 · 最新错误/告警（最多 \(CliErrorLog.defaultLimit) 条）", .header)]
+        var lines: [CliLine] = [CliLine(L10n.t("刷新日志 · 最新错误/告警（最多 %@ 条）", String(describing: (CliErrorLog.defaultLimit))), .header)]
         if errors.isEmpty {
-            lines.append(CliLine("✓ 日志窗口内无错误/告警", .success))
+            lines.append(CliLine(L10n.t("✓ 日志窗口内无错误/告警"), .success))
         } else {
             for raw in errors {
                 // 错误行按 .error/.dim 着色：含「刷新失败/error/exception」用红，其余降级/回退用暗色。
-                let isSevere = ["刷新失败", "error", "exception", "traceback"].contains { kw in
+                let isSevere = [L10n.t("刷新失败"), "error", "exception", "traceback"].contains { kw in
                     raw.lowercased().contains(kw)
                 }
                 let text = raw.trimmingCharacters(in: .whitespaces)
@@ -215,10 +215,10 @@ struct CliPanel: View {
             }
         }
         if let activity = lastActivity {
-            lines.append(CliLine("最后活动：\(activity.trimmingCharacters(in: .whitespaces))", .accent))
+            lines.append(CliLine(L10n.t("最后活动：%@", String(describing: (activity.trimmingCharacters(in: .whitespaces)))), .accent))
         }
-        lines.append(CliLine("日志：\(url.path)", .dim))
-        return CliResult(lines: lines, command: command, source: "本地 refresher.log（刷新守护进程）")
+        lines.append(CliLine(L10n.t("日志：%@", String(describing: (url.path))), .dim))
+        return CliResult(lines: lines, command: command, source: L10n.t("本地 refresher.log（刷新守护进程）"))
     }
 
     // MARK: - 执行
@@ -244,8 +244,8 @@ struct CliPanel: View {
                     } else {
                         // 解析失败：给出明确提示，保持历史记录但标注已尝试联网。
                         self.append(CliResult(lines: [
-                            CliLine("✗ 未找到「\(sym)」（已尝试本地池 + 联网搜索）", .error),
-                            CliLine("可用完整代码，如 hk00981 / sz000651 / usTSLA", .dim),
+                            CliLine(L10n.t("✗ 未找到「%@」（已尝试本地池 + 联网搜索）", String(describing: (sym))), .error),
+                            CliLine(L10n.t("可用完整代码，如 hk00981 / sz000651 / usTSLA"), .dim),
                         ], command: line))
                     }
                 }
@@ -266,8 +266,8 @@ struct CliPanel: View {
             append(runLog(command: line))
         case .unknown(let raw):
             append(CliResult(lines: [
-                CliLine("✗ 未知命令「\(raw)」", .error),
-                CliLine("输入 help 查看可用命令", .dim),
+                CliLine(L10n.t("✗ 未知命令「%@」", String(describing: (raw))), .error),
+                CliLine(L10n.t("输入 help 查看可用命令"), .dim),
             ], command: line))
         case .quote, .pe, .marketCap, .valuation, .news, .kline, .technical:
             // v3.04：带符号的本地命令先确保代码已登记（含隐藏缓存组）+ 数据到位，再执行。
@@ -346,7 +346,7 @@ struct CliPanel: View {
         var lines = result.lines
         // 所有返回个股数据的命令统一在末行标注数据源，避免各命令口径不一。
         if let source = result.source, !source.isEmpty, !lines.isEmpty {
-            lines.append(CliLine("数据源：\(source)", .dim))
+            lines.append(CliLine(L10n.t("数据源：%@", String(describing: (source))), .dim))
         }
         for l in lines {
             entries.append(Entry(prompt: nil, line: l))
@@ -373,7 +373,7 @@ struct CliPanel: View {
         if let sym = Self.symbol(of: cmd), let code = CliLocalExecutor.resolve(sym, store: store) {
             await MainActor.run { _ = store.registerCliCache(code: code, name: nil, market: nil) }
         }
-        await MainActor.run { isRunning = true; append(CliResult(lines: [CliLine("↳ 正在获取 F10 数据…", .dim)], command: original)) }
+        await MainActor.run { isRunning = true; append(CliResult(lines: [CliLine(L10n.t("↳ 正在获取 F10 数据…"), .dim)], command: original)) }
         let result: CliResult
         switch cmd {
         case .fundamentals(let s), .roe(let s):
@@ -400,7 +400,7 @@ struct CliPanel: View {
                 if isROE {
                     result = CliResult(lines: CliRemoteFormat.roe(
                         f, name: name, derived: derived, isHK: isHK,
-                        marketNote: isUS ? "Nasdaq 口径 After Tax ROE（税后净资产收益率）" : nil),
+                        marketNote: isUS ? L10n.t("Nasdaq 口径 After Tax ROE（税后净资产收益率）") : nil),
                                        command: original, source: source)
                 } else {
                     result = CliResult(lines: CliRemoteFormat.fundamentals(f, name: name, isHK: isHK),
@@ -428,8 +428,8 @@ struct CliPanel: View {
                 result = CliResult(lines: CliRemoteFormat.roce(r, name: name), command: original, source: source)
             } else {
                 result = CliResult(lines: [
-                    CliLine("✗ \(name) ROCE 获取失败", .error),
-                    CliLine("该市场财报字段不可用或网络异常", .dim),
+                    CliLine(L10n.t("✗ %@ ROCE 获取失败", String(describing: (name))), .error),
+                    CliLine(L10n.t("该市场财报字段不可用或网络异常"), .dim),
                 ], command: original)
             }
         case .holders(let s, let top):

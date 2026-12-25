@@ -6,6 +6,7 @@ import Core
 @main
 struct QuoteTerminalApp: App {
     @NSApplicationDelegateAdaptor(RefresherDelegate.self) private var refresherDelegate
+    @ObservedObject private var l10n = L10n.shared
 
     init() {
         // 单一界面设计：必须在 WindowGroup 创建窗口之前关闭系统原生标签栏，
@@ -14,21 +15,34 @@ struct QuoteTerminalApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("QuoteTerminal · 自选股") {
+        let _ = l10n.resolved // 语言切换后重建主窗口标题与 File 菜单
+        return WindowGroup(L10n.t("QuoteTerminal · 自选股")) {
             ContentView()
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("导出自选股…") {
+                Button(L10n.t("导出自选股…")) {
                     WatchlistFileActions.exportWatchlist()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
-                Button("导入自选股…") {
+                Button(L10n.t("导入自选股…")) {
                     WatchlistFileActions.importWatchlist()
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                Divider()
+                Menu(L10n.t("语言")) {
+                    Button((l10n.language == .system ? "✓ " : "") + L10n.t("跟随系统")) {
+                        l10n.language = .system
+                    }
+                    Button((l10n.language == .zhHans ? "✓ " : "") + "简体中文") {
+                        l10n.language = .zhHans
+                    }
+                    Button((l10n.language == .en ? "✓ " : "") + "English") {
+                        l10n.language = .en
+                    }
+                }
             }
         }
     }

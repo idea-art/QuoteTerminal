@@ -101,25 +101,25 @@ public enum WatchlistNav {
     /// - 复制代码 / 移出自选：恒定显示。
     public static func menuCommands(for code: String) -> [WatchMenuCommand] {
         var out: [WatchMenuCommand] = [
-            WatchMenuCommand(action: .openMSN, title: "在 MSN 财经打开", icon: "chart.line.uptrend.xyaxis")
+            WatchMenuCommand(action: .openMSN, title: L10n.t("在 MSN 财经打开"), icon: "chart.line.uptrend.xyaxis")
         ]
         if XueqiuLink.url(for: code) != nil {
-            out.append(WatchMenuCommand(action: .openXueqiu, title: "在浏览器打开雪球个股", icon: "safari"))
+            out.append(WatchMenuCommand(action: .openXueqiu, title: L10n.t("在浏览器打开雪球个股"), icon: "safari"))
         }
         if StockAnalysisLink.url(for: code) != nil {
             out.append(WatchMenuCommand(action: .openStockAnalysis, title: "stockanalysis.com", icon: "globe"))
         }
         if FundamentalsData.isAvailable(for: code) {
             // v3.36：菜单项标注 Space，与全局快捷键语义一致（仅当前高亮行生效）。
-            out.append(WatchMenuCommand(action: .openFundamentals, title: "基本面 · ROE/ROCE (Space)", icon: "book.closed"))
+            out.append(WatchMenuCommand(action: .openFundamentals, title: L10n.t("基本面 · ROE/ROCE (Space)"), icon: "book.closed"))
         }
         if TradingViewLink.url(forCode: code) != nil {
-            out.append(WatchMenuCommand(action: .openTradingView, title: "TradingView 品种页", icon: "chart.xyaxis.line"))
+            out.append(WatchMenuCommand(action: .openTradingView, title: L10n.t("TradingView 品种页"), icon: "chart.xyaxis.line"))
         }
         // 笔记对所有自选标的开放，纯文本，关闭窗口自动保存（v3.49）。
-        out.append(WatchMenuCommand(action: .openNotes, title: "笔记", icon: "note.text"))
-        out.append(WatchMenuCommand(action: .copyCode, title: "复制代码 \(code.uppercased())", icon: "doc.on.doc"))
-        out.append(WatchMenuCommand(action: .removeWatch, title: "移出自选", icon: "trash", destructive: true))
+        out.append(WatchMenuCommand(action: .openNotes, title: L10n.t("笔记"), icon: "note.text"))
+        out.append(WatchMenuCommand(action: .copyCode, title: L10n.t("复制代码 %@", String(describing: (code.uppercased()))), icon: "doc.on.doc"))
+        out.append(WatchMenuCommand(action: .removeWatch, title: L10n.t("移出自选"), icon: "trash", destructive: true))
         return out
     }
 }
